@@ -219,7 +219,7 @@ def _readable(path: str) -> bool:
     return os.access(path, os.R_OK)
 
 
-CENTRAL_VAULT = "units/materia/state/secrets/vault.yml"
+CENTRAL_VAULT = "secrets/vault.yml"
 PLATFORM_ZONE_RW_EXTRACT = '["tofu"]["cloudflare"]["api_tokens"]["platform_zone_rw"]'
 TOFU_STATE_RW_ID_EXTRACT = (
     '["tofu"]["cloudflare"]["r2_access_keys"]["tofu_state_rw"]["access_key_id"]'

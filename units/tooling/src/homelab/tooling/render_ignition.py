@@ -21,7 +21,7 @@ from ._catalog import APP_REPO
 from ._common import CliExit, env_default, load_shell_env, repo_root
 
 PROG = "render-ignition"
-HASH_CIPHERTEXT_REL = "units/materia/state/secrets/vault.yml"
+HASH_CIPHERTEXT_REL = "secrets/vault.yml"
 FIXTURE_HASH = "$6$synthetic$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 DERIVED_IMAGE_RE = re.compile(
     r"^[a-z0-9][a-z0-9./-]*(:[A-Za-z0-9][A-Za-z0-9._-]*|@sha256:[0-9a-f]{64})$"

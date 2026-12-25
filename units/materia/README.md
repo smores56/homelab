@@ -1,16 +1,21 @@
 # materia
 
-Native Materia deployment source for the homelab estate. `state/` is the source
-for the exact native Materia repository: root `MANIFEST.toml`, `components/<name>/` with
-each component's `MANIFEST.toml` and native resources, the grouped `backups`
-component's `profiles.toml`, and the SOPS `secrets/vault.yml`. CI publishes that
-repository at the root of the `state` branch, and the hosts read the branch with
-`MATERIA_GIT__BRANCH=state` and no `MATERIA_SOURCE_SUBPATH`. Nothing
-non-native (`unit.toml`, tests, Python or docs) lives under `state/`. Backup
-service units, timer templates, `backups/profiles.toml` and the generated
-backup block in `backups/MANIFEST.toml` are rendered from the single
-declarative spec in `units/tooling/src/homelab/tooling/backups.py` and checked
-in under the component tree; the rest of the native tree is hand-maintained.
+Named Materia component sources live under `components/<name>/`: `component.toml`
+carries the role hosts (`Hosts`) and component manifest inputs, `resources/`
+holds the native resource files, and `specs/` holds declarative tables such as
+`components/backups/specs/backups.toml`. The central SOPS vault lives at
+`secrets/vault.yml`.
+
+`homelab-tooling state render` is the pure renderer from those named sources
+and the resolved built-image digest map to a complete native Materia repository:
+root `MANIFEST.toml`, `components/<name>/MANIFEST.toml`, copied/linked native
+resources, generated backup units/profiles from the declarative spec, and the
+unchanged vault ciphertext at `secrets/vault.yml`. Rendering is deterministic
+and has no git, network or host side effects. CI renders it on `main`, validates
+the output with this native contract suite, resolves built images to digests,
+and publishes the repository at the root of the `state` branch. Hosts read that
+branch with `MATERIA_GIT__BRANCH=state` and no `MATERIA_SOURCE_SUBPATH`; native
+files generated into the state tree are never hand-edited on `main`.
 
 The server, edge and laptop Materia controllers run `materia server` against
 the `state` branch root over Git:
@@ -39,8 +44,8 @@ operator-staged from the recovery kit, never baked into an image. The laptop
 shipped join unit, and a failed sync leaves the local shell usable and writes
 no `/var/lib/materia/first-sync.complete` marker.
 
-The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
-(`src/homelab/materia/`) and the pytest native contract suite (`tests/`).
+This unit owns the Python helper package (`src/homelab/materia/`) and the
+pytest native contract suite (`tests/`), which validates the rendered state.
 
 ## Component map
 
@@ -66,7 +71,7 @@ The unit wrapper beside `state/` holds `unit.toml`, the Python helper package
 | `gateway` | smoresnet | `Caddyfile`, `caddy.container`, `recovery.container`, `recovery.secret.json`; serves `sammohr.dev` from the shared `websites` tree |
 | `websites` | smortress, smoresnet | shared `style.css`, `favicon.ico`, `fonts/work-sans-latin.woff2`, `sammohr.dev/` assets, `root-access/root-access.css`, and binary-safe `caddy-apply.sh` + `caddy-apply.service` + `websites-cleanup.sh` with `SetupScript`/`CleanupScript` |
 
-`units/materia/state/secrets/vault.yml` is the single central SOPS vault.
+`secrets/vault.yml` is the single central SOPS vault.
 `components.<component>.<secret>` holds declared runtime secrets; other
 unit-owner roots hold host boot and backup sources, legacy `dotfiles` values,
 tofu and recovery credentials. The `owner-secrets`, `collectors` and
@@ -76,19 +81,22 @@ namespaces, pending migration gates and rotation. `websites` owns no secrets.
 
 ## Backup generator
 
-The backup spec lives in `units/tooling/src/homelab/tooling/backups.py` and owns
-the components/services table, dataset roots, `ssd`/`hdd`/`r2` targets, hooks,
-timer template and retention. Render or fail on drift:
+The backup spec lives in `components/backups/specs/backups.toml` and owns the
+components/services table, dataset roots, `ssd`/`hdd`/`r2` targets, hooks,
+timer template and retention. The state renderer emits the concrete backup
+services, timer template, `profiles.toml` and backup manifest service rows into
+the native state tree; source trees carry only the spec and ordinary hand
+resources.
 
 ```sh
-uv run --locked --all-packages homelab-tooling backups render
-uv run --locked --all-packages homelab-tooling backups check
+uv run --locked --all-packages homelab-tooling state render --output /tmp/state
+uv run --locked --all-packages homelab-tooling state check
 ```
 
-`backups render` writes the concrete backup services, timer templates,
-`profiles.toml` and generated manifest blocks and removes stale managed files.
-`backups check` and `units/materia/tests/test_backups.py` fail on byte drift or
-stale generated artifacts.
+`state check` verifies deterministic rendering, source layout and native
+structure; `units/materia/tests/test_backups.py` and the contract suite fail on
+drift. Validate rendered output with resticprofile and systemd-analyze from a
+rendered temporary directory.
 
 ## Local checks
 
@@ -103,15 +111,10 @@ The component suites parse committed units and profiles with real tools:
 `resticprofile --dry-run`; a host without one skips with a named reason, and CI
 installs them.
 
-```sh
-systemd-analyze verify --recursive-errors=no \
-  units/materia/state/components/backups/*.service \
-  units/materia/state/components/backups/*.timer
-resticprofile --config units/materia/state/components/backups/profiles.toml \
-  --name books-ssd show
-resticprofile --dry-run --config units/materia/state/components/backups/profiles.toml \
-  --name books-ssd backup
-```
+Render the state to a temporary directory and run `systemd-analyze verify` on
+its `.service`/`.timer` files and `resticprofile --config
+<rendered>/components/backups/profiles.toml --name books-ssd show` or
+`--dry-run ... backup` against the generated profiles.
 
 Live backup, restore, snapshot-hook and timer proofs are in
 `units/hosts/server/runbook.md`.

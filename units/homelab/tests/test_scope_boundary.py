@@ -33,7 +33,7 @@ Scanning rules:
   regexes and git pathspec exclusions (such as ``:(exclude)units/dotfiles/**``)
   are policy strings, not filesystem reads, and are ignored. The public
   bootstrap redirect in
-  ``units/materia/state/components/gateway/Caddyfile`` is the one documented
+  ``components/gateway/resources/Caddyfile`` is the one documented
   exception.
 - Root machine configuration (``mise.toml``, ``pyproject.toml``, ``.sops.yaml``,
   ``.githooks/pre-push``, machine workflows and local actions) must not read
@@ -90,10 +90,10 @@ ROOT_MACHINE_FILES = ("mise.toml", "pyproject.toml", ".sops.yaml", ".githooks/pr
 USER_ONLY_WORKFLOWS = frozenset({"check.yml"})
 AGENT_CODING_PAYLOAD_TEMPLATES = frozenset(
     {
-        "units/materia/state/components/agent-config/templates/coding/AGENTS.md",
-        "units/materia/state/components/agent-config/templates/coding/shell/opencode/bash",
-        "units/materia/state/components/agent/templates/coding/ssh-config.txt",
-        "units/materia/state/components/agent/templates/shell/opencode/bash",
+        "components/agent-config/resources/templates/coding/AGENTS.md",
+        "components/agent-config/resources/templates/coding/shell/opencode/bash",
+        "components/agent/resources/templates/coding/ssh-config.txt",
+        "components/agent/resources/templates/shell/opencode/bash",
     }
 )
 
@@ -475,7 +475,7 @@ def _line_user_tokens(
 
 def _caddy_bootstrap_redirect_exception(relative: str, line: str) -> bool:
     return (
-        relative == "units/materia/state/components/gateway/Caddyfile"
+        relative == "components/gateway/resources/Caddyfile"
         and line.strip() == CADDY_BOOTSTRAP_REDIRECT
     )
 
@@ -924,6 +924,50 @@ def source_path_violations(repo_root: Path, units: dict[str, Unit]) -> list[str]
                 violations.extend(
                     _python_user_path_violations(path, text, relative, unit.name, user_paths)
                 )
+    component_root = repo_root / "components"
+    if component_root.is_dir():
+        for component_dir in sorted(path for path in component_root.iterdir() if path.is_dir()):
+            scanned = [component_dir / "component.toml"]
+            resources = component_dir / "resources"
+            if resources.is_dir():
+                scanned.extend(path for path in sorted(resources.rglob("*")) if path.is_file())
+            for path in scanned:
+                if not path.is_file():
+                    continue
+                relative = path.relative_to(repo_root).as_posix()
+                text = _read_text_file(path)
+                if text is None:
+                    continue
+                base_unit_id = relative
+                home_payload = relative in AGENT_CODING_PAYLOAD_TEMPLATES
+                for lineno, line in enumerate(text.splitlines(), start=1):
+                    if line.lstrip().startswith("#"):
+                        continue
+                    if not home_payload:
+                        for label, pattern in HOME_REFERENCE_PATTERNS:
+                            if pattern.search(line):
+                                violations.append(
+                                    f"{relative}:{lineno}: machine component {component_dir.name!r} "
+                                    f"references home path ({label}): {line.strip()[:120]}"
+                                )
+                    if path.suffix == ".py":
+                        continue
+                    if _caddy_bootstrap_redirect_exception(relative, line):
+                        continue
+                    tokens, base_unit_id = _line_user_tokens_with_base(
+                        line, user_paths, base_unit_id=base_unit_id
+                    )
+                    for token in tokens:
+                        violations.append(
+                            f"{relative}:{lineno}: machine component {component_dir.name!r} "
+                            f"references user-domain path {token!r}"
+                        )
+                if path.suffix == ".py":
+                    violations.extend(
+                        _python_user_path_violations(
+                            path, text, relative, f"components/{component_dir.name}", user_paths
+                        )
+                    )
     return violations
 
 
@@ -1684,7 +1728,7 @@ def test_the_caddy_bootstrap_redirect_is_the_only_documented_path_exception(
     repo = _make_boundary_fixture(tmp_path)
     _write_unit(repo, "materia", scope="machine", kind="materia")
     _write_unit(repo, "dotfiles/engine", scope="user", kind="user-env")
-    caddy = repo / "units/materia/state/components/gateway/Caddyfile"
+    caddy = repo / "components/gateway/resources/Caddyfile"
     caddy.parent.mkdir(parents=True)
     caddy.write_text(
         "bootstrap.sammohr.dev {\n"
@@ -1711,12 +1755,12 @@ def test_the_caddy_bootstrap_redirect_is_the_only_documented_path_exception(
 def test_agent_coding_template_payloads_may_name_coding_home_paths(tmp_path: Path) -> None:
     repo = _make_boundary_fixture(tmp_path)
     _write_unit(repo, "materia", scope="machine", kind="materia")
-    payload = repo / "units/materia/state/components/agent-config/templates/coding/AGENTS.md"
+    payload = repo / "components/agent-config/resources/templates/coding/AGENTS.md"
     payload.parent.mkdir(parents=True)
     payload.write_text("Use ~/Repos and $HOME/.config.\n", encoding="utf-8")
     assert_scope_boundary(repo)
 
-    unrelated = repo / "units/materia/state/components/agent/templates/other.md"
+    unrelated = repo / "components/agent/resources/templates/other.md"
     unrelated.parent.mkdir(parents=True)
     unrelated.write_text("Use ~/Repos.\n", encoding="utf-8")
     with pytest.raises(AssertionError, match="references home path"):

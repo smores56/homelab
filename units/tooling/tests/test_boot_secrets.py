@@ -15,7 +15,7 @@ from homelab.tooling import boot_secrets
 TESTS = Path(__file__).resolve().parent
 REPO = TESTS.parents[2]
 SOURCE = str(REPO / "units/tooling/src")
-INDEX = REPO / "units/secrets/state/index.json"
+INDEX = REPO / "secrets/index.json"
 RECIPIENT = "age1fixtureone"
 OTHER_RECIPIENT = "age1fixturetwo"
 IDENTITY = "AGE-SECRET-KEY-FIXTURE-age1fixtureone\n"
@@ -664,14 +664,14 @@ def test_check_repository_validates_manifest_and_vault_keys(tmp_path: Path) -> N
             }
         ],
     }
-    index_path = repo / "units/secrets/state/index.json"
+    index_path = repo / "secrets/index.json"
     index_path.parent.mkdir(parents=True)
     index_path.write_text(json.dumps(index), encoding="utf-8")
     manifest = repo / "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"
     manifest.parent.mkdir(parents=True)
     manifest.write_text(boot_secrets.render_manifest(index), encoding="utf-8")
-    vault = repo / "units/materia/state/secrets/vault.yml"
-    vault.parent.mkdir(parents=True)
+    vault = repo / "secrets/vault.yml"
+    vault.parent.mkdir(parents=True, exist_ok=True)
     vault.write_text(
         "hosts:\n  server:\n    restic:\n      password: ENC[AES256_GCM,data:x]\nsops:\n",
         encoding="utf-8",

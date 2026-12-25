@@ -19,8 +19,8 @@ from pathlib import Path
 
 from .secrets import find_checkout_root
 
-VAULT = Path("units/materia/state/secrets/vault.yml")
-COMPONENTS = Path("units/materia/state/components")
+VAULT = Path("secrets/vault.yml")
+COMPONENTS = Path("components")
 VAULT_ROOTS = ("components", "dotfiles", "hosts", "recovery", "tofu")
 SOPS_ROOT = "sops"
 ALLOWED_ROOT_KEYS = (*VAULT_ROOTS, SOPS_ROOT)
@@ -67,7 +67,7 @@ RETIRED_SECRET_NAMES = (
     "build-cache-db-url",
 )
 RUNTIME_ROOTS = (
-    Path("units/materia/state/components"),
+    Path("components"),
     Path("units/hosts/server/state"),
     Path("units/hosts/server/state/rootfs"),
     Path("units/hosts/server/state/scripts"),
@@ -243,7 +243,7 @@ def scan_vault(path: Path) -> VaultScan:
 
 def manifests(repo: Path) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
-    for manifest in sorted((repo / COMPONENTS).glob("*/MANIFEST.toml")):
+    for manifest in sorted((repo / COMPONENTS).glob("*/component.toml")):
         data = tomllib.loads(manifest.read_text(encoding="utf-8"))
         secrets = list(data.get("Secrets", []))
         found[manifest.parent.name] = secrets
@@ -286,23 +286,28 @@ def check(repo: Path) -> int:
         if len(set(secrets)) != len(secrets):
             bad(f"{component} declares the same secret twice")
         expected[component] = set(secrets)
-        component_files = sorted((repo / COMPONENTS / component).iterdir())
+        component_files = sorted(
+            path
+            for path in (repo / COMPONENTS / component).rglob("*")
+            if path.is_file()
+            and path.name != "component.toml"
+            and "specs" not in path.relative_to(repo / COMPONENTS / component).parts
+        )
         for secret in secrets:
             token = f"materia-{secret}"
             if not any(
-                path.is_file() and token in path.read_text(encoding="utf-8", errors="replace")
+                token in path.read_text(encoding="utf-8", errors="replace")
                 for path in component_files
-                if path.name != "MANIFEST.toml"
             ):
                 bad(f"{component} declares {secret} but no component resource consumes {token}")
             for path in runtime_files(repo):
                 rel = path.relative_to(repo)
                 owner = (
-                    rel.parts[4]
-                    if rel.parts[:4] == ("units", "materia", "state", "components")
+                    rel.parts[1]
+                    if rel.parts[:1] == ("components",) and len(rel.parts) >= 3
                     else None
                 )
-                if owner == component or path.name == "MANIFEST.toml":
+                if owner == component or path.name == "component.toml":
                     continue
                 if token in path.read_text(encoding="utf-8", errors="replace"):
                     bad(f"{rel} outside {component} references {token}")
@@ -352,7 +357,7 @@ def check(repo: Path) -> int:
                 bad(f"{rel} still names the pre-Materia Podman secret {name}")
     for rel in (
         Path("units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest"),
-        Path("units/secrets/state/index.json"),
+        Path("secrets/index.json"),
     ):
         path = repo / rel
         if path.exists():

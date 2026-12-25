@@ -157,7 +157,7 @@ printf '%s' "$code"
             "CADDY_SITE_SOURCE": str(site_source),
         }
     )
-    apply = repo_root / "units/materia/state/components/websites/caddy-apply.sh"
+    apply = repo_root / "components/websites/resources/caddy-apply.sh"
     result = ApplyEnv(
         repo_root=repo_root,
         root=tmp_path,
@@ -406,7 +406,7 @@ def test_owned_set_excludes_advisory_names(apply_env: ApplyEnv) -> None:
 
 def script_and_apply(env: ApplyEnv) -> str:
     return env.apply.read_text(encoding="utf-8") + (
-        env.repo_root / "units/materia/state/components/gateway/Caddyfile"
+        env.repo_root / "components/gateway/resources/Caddyfile"
     ).read_text(encoding="utf-8")
 
 
@@ -428,16 +428,16 @@ def test_no_operator_env_has_nothing_to_apply(apply_env: ApplyEnv) -> None:
 
 
 def test_websites_component_ships_program_and_service(apply_env: ApplyEnv) -> None:
-    component = apply_env.repo_root / "units/materia/state/components/websites"
-    manifest = (component / "MANIFEST.toml").read_text(encoding="utf-8")
+    component = apply_env.repo_root / "components/websites"
+    manifest = (component / "component.toml").read_text(encoding="utf-8")
     assert 'Scripts = ["caddy-apply.sh", "websites-cleanup.sh"]' in manifest
     assert 'SetupScript = "caddy-apply.sh"' in manifest
     assert 'CleanupScript = "websites-cleanup.sh"' in manifest
     assert 'Service = "caddy-apply.service"' in manifest
-    service = (component / "caddy-apply.service").read_text(encoding="utf-8")
+    service = (component / "resources/caddy-apply.service").read_text(encoding="utf-8")
     assert "ExecStart=/var/lib/materia/scripts/caddy-apply.sh" in service
     assert (
-        (component / "caddy-apply.sh")
+        (component / "resources/caddy-apply.sh")
         .read_text(encoding="utf-8")
         .startswith("#!/usr/bin/env bash\n")
     )

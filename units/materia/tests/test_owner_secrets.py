@@ -21,7 +21,7 @@ def test_owner_secrets_component_is_only_on_the_owner_hosts(repo_root: Path) -> 
     assert set(hosts) == {"smortress", "smorespro"}
     assert "owner-secrets" not in EXPECTED_HOSTS["smoresnet"]
 
-    manifest = _text(repo_root, "units/materia/state/components/owner-secrets/MANIFEST.toml")
+    manifest = _text(repo_root, "components/owner-secrets/component.toml")
     # The vault cannot be re-encrypted without the admin age identity, so the
     # component must not declare any leaf that is absent from the tracked vault.
     assert "Secrets = []" in manifest
@@ -36,9 +36,7 @@ def test_owner_secrets_component_is_only_on_the_owner_hosts(repo_root: Path) -> 
 
 
 def test_owner_secrets_renderer_installs_exactly_five_0600_owner_files(repo_root: Path) -> None:
-    script = _text(
-        repo_root, "units/materia/state/components/owner-secrets/owner-secrets-render.sh"
-    )
+    script = _text(repo_root, "components/owner-secrets/resources/owner-secrets-render.sh")
     assert tuple(re.findall(r"install_secret (materia-[a-z0-9-]+)", script)) == tuple(
         f"materia-{name}" for name in OWNER_MIGRATION_SECRETS["owner-secrets"]
     )
@@ -88,7 +86,7 @@ def test_owner_secrets_renderer_installs_exactly_five_0600_owner_files(repo_root
         assert forbidden not in script.lower()
 
     service = parse_unit_file(
-        repo_root / "units/materia/state/components/owner-secrets/owner-secrets-render.service"
+        repo_root / "components/owner-secrets/resources/owner-secrets-render.service"
     )
     assert service.value("Service", "Type") == "oneshot"
     assert service.value("Service", "RemainAfterExit") == "yes"
@@ -100,8 +98,8 @@ def test_owner_secrets_renderer_installs_exactly_five_0600_owner_files(repo_root
 
 
 def test_backup_secrets_renderer_extracts_existing_hosts_leaves(repo_root: Path) -> None:
-    script = _text(repo_root, "units/materia/state/components/backups/backup-secrets-render.sh")
-    manifest = _text(repo_root, "units/materia/state/components/backups/MANIFEST.toml")
+    script = _text(repo_root, "components/backups/resources/backup-secrets-render.sh")
+    manifest = _text(repo_root, "components/backups/component.toml")
     assert "Secrets = []" in manifest
     assert "materia-" not in manifest + script
     assert '--extract \'["hosts"]["server"]["restic"]["password"]\'' in script
@@ -119,7 +117,7 @@ def test_backup_secrets_renderer_extracts_existing_hosts_leaves(repo_root: Path)
     assert "set -x" not in script
     assert "echo " not in script
     service = parse_unit_file(
-        repo_root / "units/materia/state/components/backups/backup-secrets-render.service"
+        repo_root / "components/backups/resources/backup-secrets-render.service"
     )
     assert service.value("Service", "Type") == "oneshot"
     assert service.value("Service", "RemainAfterExit") == "yes"

@@ -104,7 +104,7 @@ def test_unset_or_empty_input_is_refused() -> None:
 def test_path_inputs_outside_the_checkout_are_refused() -> None:
     for dockerfile in (
         "/etc/passwd",
-        "../units/materia/state/secrets/vault.yml",
+        "../secrets/vault.yml",
         "units/$(id)/image/Containerfile",
     ):
         proc = run_inputs(overrides={"DOCKERFILE": dockerfile})

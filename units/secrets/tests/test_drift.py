@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-CENTRAL_VAULT = "units/materia/state/secrets/vault.yml"
+CENTRAL_VAULT = "secrets/vault.yml"
 
 
 def run(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -107,9 +107,8 @@ def test_the_committed_config_is_the_render_of_the_committed_policy(repo_root: P
     committed = (repo_root / ".sops.yaml").read_text(encoding="utf-8")
     assert rendered.stdout == committed
     assert rendered.stdout.count("path_regex:") == 1
-    assert "path_regex: units/materia/state/secrets/vault\\.yml$" in rendered.stdout
+    assert "path_regex: secrets/vault\\.yml$" in rendered.stdout
     for stale in (
-        "units/secrets/state",
         "units/dotfiles/engine/state/secrets",
         "boot.json",
         "cloudflare.json",
@@ -169,7 +168,7 @@ def test_a_config_with_an_edited_creation_rule_fails(drift_fixture: Path) -> Non
         config = repo / ".sops.yaml"
         text, count = re.subn(
             r"(?m)^  - path_regex: .*$",
-            "  - path_regex: units/materia/state/secrets/.*\\.yml$",
+            "  - path_regex: secrets/.*\\.yml$",
             config.read_text(encoding="utf-8"),
         )
         assert count == 1

@@ -32,7 +32,7 @@ holds one.
 State lives in the `homelab-tofu-state` R2 bucket (`state/backend.tf`), never
 in git. The operator authors Cloudflare and state R2 credentials under
 `tofu.cloudflare` in the central vault
-`units/materia/state/secrets/vault.yml` (`api_tokens.platform_zone_rw`,
+`secrets/vault.yml` (`api_tokens.platform_zone_rw`,
 `api_tokens.platform_zone_ro`,
 `r2_access_keys.tofu_state_{rw,ro}.{access_key_id,secret_access_key}`) and
 stages copies into Actions environments. `homelab-tooling tofu-cloudflare`

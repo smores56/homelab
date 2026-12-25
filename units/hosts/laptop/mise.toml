@@ -4,4 +4,7 @@ extras = [
   "../../../.github/workflows/publish-sysext.yml",
   "../../../.github/workflows/publish.yml",
   "../../../.github/workflows/publish-bootc.yml",
+  "../../../components/**",
+  "../../../secrets/vault.yml",
+  "../../../hosts.toml",
 ]

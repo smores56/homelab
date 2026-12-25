@@ -19,7 +19,7 @@ from homelab.boot_helper import root_access
 from homelab.boot_helper.cli import COMMANDS
 
 REPO = Path(__file__).resolve().parents[3]
-ASSETS = REPO / "units/materia/state/components/websites"
+ASSETS = REPO / "components/websites/resources"
 ROLE_LINES = (
     "agent admin expires_at=never state=active\n"
     "agent smortress-root expires_at=20261224050000Z state=active\n"

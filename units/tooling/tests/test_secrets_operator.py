@@ -79,12 +79,12 @@ def write_stub(path: Path, text: str) -> Path:
 
 def make_work_repo(tmp_path: Path) -> dict[str, Path]:
     work = tmp_path / "repo"
-    (work / "units/materia/state/secrets").mkdir(parents=True)
-    (work / "units/secrets/state").mkdir(parents=True)
-    vault = work / "units/materia/state/secrets/vault.yml"
+    (work / "secrets").mkdir(parents=True)
+    (work / "components").mkdir()
+    vault = work / "secrets/vault.yml"
     vault.write_text("synthetic-vault-ciphertext\n", encoding="utf-8")
     (work / ".sops.yaml").write_text("creation_rules: []\n", encoding="utf-8")
-    index = work / "units/secrets/state/index.json"
+    index = work / "secrets/index.json"
     index.write_text(
         json.dumps(
             {
@@ -205,7 +205,7 @@ def test_edit_opens_the_committed_ciphertext(repo_root: Path, tmp_path: Path) ->
     )
     result = _run([*CLI, "secrets-operator", "edit", "notifications.yaml"], repo_root, env=env)
     assert result.returncode == 0, result.stderr
-    assert "units/materia/state/secrets/vault.yml" in log.read_text(encoding="utf-8")
+    assert "secrets/vault.yml" in log.read_text(encoding="utf-8")
 
 
 def test_rotate_re_wraps_the_vault_and_stages_a_fresh_boot_bundle(tmp_path: Path) -> None:

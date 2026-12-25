@@ -1,0 +1,18 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["laptop"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+Scripts = ["syncthing-laptop-config.sh"]
+
+[[Services]]
+Service = "syncthing-laptop-config.service"
+Type = "unit"
+RestartedBy = [
+  "syncthing-laptop-config.service",
+  "syncthing-laptop-config.sh",
+  "config.xml",
+]
+
+[[Services]]
+Service = "syncthing-laptop.service"
+RestartedBy = ["syncthing-laptop.container"]

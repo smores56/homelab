@@ -257,7 +257,7 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             repo = tmp_path / "repo"
-            vault = repo / "units/materia/state/secrets/vault.yml"
+            vault = repo / "secrets/vault.yml"
             vault.parent.mkdir(parents=True)
             vault.write_text(
                 """\
@@ -352,7 +352,7 @@ esac
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             repo = tmp_path / "repo"
-            vault = repo / "units/materia/state/secrets/vault.yml"
+            vault = repo / "secrets/vault.yml"
             vault.parent.mkdir(parents=True)
             vault.write_text("hosts: {}\n", encoding="utf-8")
             bin_dir = tmp_path / "bin"

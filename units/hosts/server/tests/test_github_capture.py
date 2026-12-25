@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-SCRIPT = "units/materia/state/components/host-jobs/github-capture.sh"
-UNIT = "units/materia/state/components/host-jobs/github-capture.service"
-MANIFEST = "units/materia/state/components/host-jobs/MANIFEST.toml"
+SCRIPT = "components/host-jobs/resources/github-capture.sh"
+UNIT = "components/host-jobs/resources/github-capture.service"
+MANIFEST = "components/host-jobs/component.toml"
 IMAGE = (
     "example.invalid/smores56/homelab/github-capture@sha256:"
     "1d3c2b3a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8"
@@ -632,7 +632,7 @@ def test_capture_script_and_host_job_unit_contracts(repo_root: Path) -> None:
     assert 'Service = "github-capture.service"' in manifest
     assert 'Service = "github-capture.timer"' in manifest
     for name in ("github-capture.sh", "github-capture.service", "github-capture.timer"):
-        assert (repo_root / "units/materia/state/components/host-jobs" / name).is_file()
+        assert (repo_root / "components/host-jobs/resources" / name).is_file()
     tmpfiles = _text(repo_root, "units/hosts/server/state/rootfs/etc/tmpfiles.d/homelab.conf")
     assert "github-capture.timer" not in tmpfiles
     containerfile = _text(repo_root, "units/hosts/server/image/Containerfile")

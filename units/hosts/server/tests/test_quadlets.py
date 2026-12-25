@@ -8,9 +8,10 @@ import tomllib
 from pathlib import Path
 
 from homelab.materia.source import EXPECTED_HOSTS
+from homelab.tooling import state
 from homelab.tooling._catalog import APP_IMAGES, app_image_ref
 
-MATERIA = "units/materia/state/components"
+MATERIA = "components"
 SERVER_STATE = "units/hosts/server/state"
 WARPGATE_IMAGE = (
     "ghcr.io/warp-tech/warpgate@sha256:"
@@ -30,14 +31,12 @@ def _directive(text: str, name: str) -> list[str]:
 
 
 def _container_files(repo_root: Path) -> list[Path]:
-    return sorted((repo_root / MATERIA).glob("*/*.container"))
+    return sorted((repo_root / MATERIA).glob("*/resources/*.container"))
 
 
 def _component_files(repo_root: Path) -> list[Path]:
     root = repo_root / MATERIA
-    return sorted(
-        path for path in root.glob("*/*") if path.is_file() and path.name != "MANIFEST.toml"
-    )
+    return sorted(path for path in root.glob("*/resources/*") if path.is_file())
 
 
 def test_all_container_images_publish_ports_and_autoupdate(repo_root: Path, tooling_cli) -> None:
@@ -65,7 +64,8 @@ def test_all_container_images_publish_ports_and_autoupdate(repo_root: Path, tool
             ), (relative, port)
         if _directive(text, "PublishPort"):
             network_files = {
-                network.name: network for network in (repo_root / MATERIA).glob("*/*.network")
+                network.name: network
+                for network in (repo_root / MATERIA).glob("*/resources/*.network")
             }
             for network in _directive(text, "Network"):
                 base = network.split(":", 1)[0]
@@ -97,7 +97,7 @@ def test_secrets_are_materia_prefixed_and_mount_a_tmpfs(repo_root: Path) -> None
 
 def test_component_manifests_declare_their_scripts_and_services(repo_root: Path) -> None:
     host_jobs = tomllib.loads(
-        (repo_root / MATERIA / "host-jobs/MANIFEST.toml").read_text(encoding="utf-8")
+        (repo_root / MATERIA / "host-jobs/component.toml").read_text(encoding="utf-8")
     )
     assert host_jobs["Secrets"] == ["host-jobs-github-token"]
     assert host_jobs["Scripts"] == [
@@ -113,7 +113,7 @@ def test_component_manifests_declare_their_scripts_and_services(repo_root: Path)
     ):
         assert required in services
     assert 'Scripts = ["github-capture.sh", "tailscale-serve.sh", "tailscale-cli.sh"]' in (
-        repo_root / MATERIA / "host-jobs/MANIFEST.toml"
+        repo_root / MATERIA / "host-jobs/component.toml"
     ).read_text(encoding="utf-8")
     for removed in (
         "state-snapshot.sh",
@@ -124,17 +124,17 @@ def test_component_manifests_declare_their_scripts_and_services(repo_root: Path)
         "home-state-snapshot.timer",
     ):
         assert removed not in services
-        assert not (repo_root / MATERIA / "host-jobs" / removed).exists()
+        assert not (repo_root / MATERIA / "host-jobs/resources" / removed).exists()
 
 
 def test_networks_keep_bridge_shape_and_default_route_decisions(repo_root: Path) -> None:
-    networks = sorted((repo_root / MATERIA).glob("*/*.network"))
+    networks = sorted((repo_root / MATERIA).glob("*/resources/*.network"))
     assert networks
     for network in networks:
         active = _lines(network.read_text(encoding="utf-8"))
         assert "NetworkDeleteOnStop=true" in active, network
     egress = _lines(
-        (repo_root / MATERIA / "agent/agent-egress.network").read_text(encoding="utf-8")
+        (repo_root / MATERIA / "agent/resources/agent-egress.network").read_text(encoding="utf-8")
     )
     assert not any(
         line == "Internal=true"
@@ -142,24 +142,31 @@ def test_networks_keep_bridge_shape_and_default_route_decisions(repo_root: Path)
         or (line.startswith("Options=") and "no_default_route" in line)
         for line in egress
     )
-    local = _lines((repo_root / MATERIA / "agent/agent-local.network").read_text(encoding="utf-8"))
+    local = _lines(
+        (repo_root / MATERIA / "agent/resources/agent-local.network").read_text(encoding="utf-8")
+    )
     assert "Options=no_default_route=true" in local
     assert "Internal=true" not in local
     collectors = _lines(
-        (repo_root / MATERIA / "collectors/collectors.network").read_text(encoding="utf-8")
+        (repo_root / MATERIA / "collectors/resources/collectors.network").read_text(
+            encoding="utf-8"
+        )
     )
     assert "NetworkName=collectors" in collectors
     assert "NetworkDeleteOnStop=true" in collectors
 
 
 def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cli, layout) -> None:
-    manifest = tomllib.loads((repo_root / "units/materia/state/MANIFEST.toml").read_text())
+    manifest = tomllib.loads(state.render(repo_root).files["MANIFEST.toml"].content.decode())
     server_components = set(manifest["Hosts"]["smortress"]["Components"])
     for component in sorted((repo_root / MATERIA).iterdir()):
         if not component.is_dir() or component.name not in server_components:
             continue
+        resources = component / "resources"
+        if not resources.is_dir():
+            continue
         completed = tooling_cli(
-            "storage-layout", "dataset_mount_findings", component.relative_to(repo_root).as_posix()
+            "storage-layout", "dataset_mount_findings", resources.relative_to(repo_root).as_posix()
         )
         assert completed.returncode == 0, completed.stderr
         assert completed.stdout.strip() == "", completed.stdout
@@ -191,7 +198,9 @@ def test_dataset_mount_findings_and_readiness_wiring(repo_root: Path, tooling_cl
 
 
 def test_assistant_quadlets_and_config(repo_root: Path) -> None:
-    local = (repo_root / MATERIA / "agent/agent-local.container").read_text(encoding="utf-8")
+    local = (repo_root / MATERIA / "agent/resources/agent-local.container").read_text(
+        encoding="utf-8"
+    )
     assert "Image=cgr.dev/chainguard/wolfi-base:latest" in local
     assert "AutoUpdate=registry" in local
     assert "Exec=serve --hostname 0.0.0.0 --port 49376" in local
@@ -240,7 +249,9 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
     assert "/var/home/smores/Documents" not in local
     assert "18008" not in local
 
-    model = (repo_root / MATERIA / "agent/agent-model.container").read_text(encoding="utf-8")
+    model = (repo_root / MATERIA / "agent/resources/agent-model.container").read_text(
+        encoding="utf-8"
+    )
     assert "ReadOnly=true" in model
     assert "Requires=" in model and "nvidia-cdi.service" in model
     assert "After=" in model and "nvidia-cdi.service" in model
@@ -248,7 +259,7 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
     assert "Qwen4" in model
 
     config = json.loads(
-        (repo_root / "units/materia/state/components/agent/templates/opencode.json").read_text(
+        (repo_root / "components/agent/resources/templates/opencode.json").read_text(
             encoding="utf-8"
         )
     )
@@ -297,11 +308,11 @@ def test_assistant_quadlets_and_config(repo_root: Path) -> None:
         path.relative_to(repo_root).as_posix()
         for path in [
             *_container_files(repo_root),
-            *(repo_root / "units/materia/state/components/agent/templates").glob("*.json"),
+            *(repo_root / "components/agent/resources/templates").glob("*.json"),
         ]
         if "agent-tinyfish-api-key" in path.read_text(encoding="utf-8")
     ]
-    assert mentions == [f"{MATERIA}/agent/agentgateway.container"]
+    assert mentions == [f"{MATERIA}/agent/resources/agentgateway.container"]
 
 
 def reference_ro(volume: str) -> bool:
@@ -309,9 +320,11 @@ def reference_ro(volume: str) -> bool:
 
 
 def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> None:
-    zot_config = json.loads((repo_root / MATERIA / "zot/config.json").read_text(encoding="utf-8"))
+    zot_config = json.loads(
+        (repo_root / MATERIA / "zot/resources/config.json").read_text(encoding="utf-8")
+    )
     assert "docker2s2" in zot_config["http"]["compat"]
-    assert "preserveDigest" not in (repo_root / MATERIA / "zot/config.json").read_text(
+    assert "preserveDigest" not in (repo_root / MATERIA / "zot/resources/config.json").read_text(
         encoding="utf-8"
     )
     sync = zot_config["extensions"]["sync"]["registries"]
@@ -342,7 +355,7 @@ def test_zot_config_mirror_and_policy(repo_root: Path, tooling_cli, layout) -> N
         "/ggml-org/llama.cpp",
     ):
         assert expected in prefixes
-    quadlet = (repo_root / MATERIA / "zot/zot.container").read_text(encoding="utf-8")
+    quadlet = (repo_root / MATERIA / "zot/resources/zot.container").read_text(encoding="utf-8")
     zot_ref = tooling_cli("quadlet-images", "app-image-ref", "zot", check=True).stdout.strip()
     assert f"Image={zot_ref}" in quadlet
     assert "AutoUpdate=registry" in quadlet
@@ -417,13 +430,13 @@ def test_no_retired_general_or_static_quadlets(repo_root: Path) -> None:
     for relative in retired:
         assert not (repo_root / relative).exists()
     for path in (
-        MATERIA + "/agent/agent-general.container",
-        MATERIA + "/agent/agent-general.network",
-        MATERIA + "/agent/agent-proxy.container",
+        MATERIA + "/agent/resources/agent-general.container",
+        MATERIA + "/agent/resources/agent-general.network",
+        MATERIA + "/agent/resources/agent-proxy.container",
         "units/hosts/server/state/rootfs/usr/share/homelab/agent/general-config.json",
     ):
         assert not (repo_root / path).exists(), path
-    for path in (repo_root / MATERIA / "agent").glob("agent-*.container"):
+    for path in (repo_root / MATERIA / "agent/resources").glob("agent-*.container"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"Volume=/(var/)?srv/git|Volume=/var/lib/state/agent/general", text)
 

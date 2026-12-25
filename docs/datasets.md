@@ -85,7 +85,7 @@ paths a unit or script may write that are neither a dataset nor a restore unit.
 
 `homelab-tooling storage-layout dataset_mount_findings <component-dir>` derives
 every dataset path from the table and fails a Quadlet under
-`units/materia/state/components/` that mounts an immutable dataset read-write,
+`components/` that mounts an immutable dataset read-write,
 mounts a `/srv` path no dataset row covers, names an unclean source path, or
 hides a volume in `PodmanArgs=` where the table cannot see it.
 `units/hosts/server/tests/test_quadlets.py` and

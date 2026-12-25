@@ -21,9 +21,9 @@ def _run(
 
 def _component_fixture(tmp_path: Path) -> Path:
     work = tmp_path / "repo"
-    (work / "units" / "materia" / "state" / "components" / "demo").mkdir(parents=True)
+    (work / "components" / "demo" / "resources").mkdir(parents=True)
     (work / "units" / "hosts" / "server" / "state" / "scripts").mkdir(parents=True)
-    (work / "units" / "materia" / "state" / "components" / "demo" / "MANIFEST.toml").write_text(
+    (work / "components" / "demo" / "component.toml").write_text(
         """\
 Secrets = ["demo-secret"]
 
@@ -33,7 +33,7 @@ RestartedBy = []
 """,
         encoding="utf-8",
     )
-    (work / "units" / "materia" / "state" / "components" / "demo" / "demo.container").write_text(
+    (work / "components" / "demo" / "resources" / "demo.container").write_text(
         "Secret=materia-demo-secret,type=mount,target=/run/secrets/demo\n",
         encoding="utf-8",
     )
@@ -71,7 +71,7 @@ def test_a_secret_read_outside_its_component_fails(tmp_path: Path) -> None:
 
 def test_a_declared_secret_with_no_component_consumer_fails(tmp_path: Path) -> None:
     work = _component_fixture(tmp_path)
-    (work / "units" / "materia" / "state" / "components" / "demo" / "demo.container").write_text(
+    (work / "components" / "demo" / "resources" / "demo.container").write_text(
         "no secret here\n", encoding="utf-8"
     )
     result = _run([*CLI, "materia-vault", "check", "--repo", str(work)])
@@ -85,8 +85,8 @@ def test_a_vault_key_that_disagrees_with_the_component_declarations_fails(
     tmp_path: Path,
 ) -> None:
     work = _component_fixture(tmp_path)
-    vault = work / "units" / "materia" / "state" / "secrets" / "vault.yml"
-    vault.parent.mkdir(parents=True)
+    vault = work / "secrets" / "vault.yml"
+    vault.parent.mkdir(parents=True, exist_ok=True)
     vault.write_text(
         """\
 components:
@@ -107,8 +107,8 @@ def test_a_vault_in_the_indentation_sops_writes_matches_the_component_declaratio
     tmp_path: Path,
 ) -> None:
     work = _component_fixture(tmp_path)
-    vault = work / "units" / "materia" / "state" / "secrets" / "vault.yml"
-    vault.parent.mkdir(parents=True)
+    vault = work / "secrets" / "vault.yml"
+    vault.parent.mkdir(parents=True, exist_ok=True)
     vault.write_text(
         """\
 components:
@@ -152,8 +152,8 @@ sops:
 
 
 def _write_central_vault(work: Path, text: str = FINAL_VAULT_TEXT) -> None:
-    vault = work / "units" / "materia" / "state" / "secrets" / "vault.yml"
-    vault.parent.mkdir(parents=True)
+    vault = work / "secrets" / "vault.yml"
+    vault.parent.mkdir(parents=True, exist_ok=True)
     vault.write_text(text, encoding="utf-8")
 
 
@@ -280,7 +280,7 @@ def test_malformed_vault_structure_fails_without_leaking_values(
 
 def test_a_secret_consumed_by_another_component_fails(tmp_path: Path) -> None:
     work = _component_fixture(tmp_path)
-    other = work / "units" / "materia" / "state" / "components" / "other"
+    other = work / "components" / "other"
     other.mkdir(parents=True)
     (other / "MANIFEST.toml").write_text(
         """\
@@ -314,7 +314,8 @@ def test_a_cross_component_reference_in_yaml_or_toml_resource_fails(
 @pytest.mark.parametrize("suffix", [".toml", ".yaml", ".yml"])
 def test_a_retired_reference_in_yaml_or_toml_resource_fails(tmp_path: Path, suffix: str) -> None:
     work = _component_fixture(tmp_path)
-    resource = work / "units/materia/state/components/demo" / f"profiles{suffix}"
+    resource = work / "components/demo/resources" / f"profiles{suffix}"
+    resource.parent.mkdir(parents=True, exist_ok=True)
     resource.write_text(
         'password-file = "/run/homelab/secrets/agent-assistant-password.yaml"\n',
         encoding="utf-8",

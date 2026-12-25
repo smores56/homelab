@@ -99,7 +99,7 @@ def test_catalog_maps_static_tree_without_hand_lists() -> None:
             ("recovery-image",),
             "none",
         ),
-        "units/materia/state/components/agent/MANIFEST.toml": (
+        "components/agent/component.toml": (
             ("materia",),
             ("materia:agent",),
             "none",

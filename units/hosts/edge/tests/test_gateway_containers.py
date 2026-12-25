@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
-GATEWAY = REPO / "units/materia/state/components/gateway"
-WEBSITES = REPO / "units/materia/state/components/websites"
+GATEWAY = REPO / "components/gateway/resources"
+WEBSITES = REPO / "components/websites/resources"
 
 
 def _lines(path: Path) -> list[str]:
@@ -130,7 +130,7 @@ def test_recovery_blob_is_a_read_only_component_content_resource() -> None:
     assert document["kdf"]["name"] == "scrypt"
     assert document["cipher"]["name"] == "aes-256-gcm"
     assert len(document["ciphertext"]) > 64
-    manifest = (GATEWAY / "MANIFEST.toml").read_text(encoding="utf-8")
+    manifest = (GATEWAY.parent / "component.toml").read_text(encoding="utf-8")
     assert 'RestartedBy = ["recovery.container", "recovery.secret.json"]' in manifest
     assert "Secrets" not in manifest
     assert not (REPO / "units/hosts/edge/state/rootfs/usr/share/homelab/recovery.secret").exists()

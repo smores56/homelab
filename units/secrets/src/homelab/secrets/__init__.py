@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-STATE_DIR = Path("units") / "secrets" / "state"
-CENTRAL_VAULT = Path("units") / "materia" / "state" / "secrets" / "vault.yml"
+STATE_DIR = Path("secrets")
+CENTRAL_VAULT = Path("secrets") / "vault.yml"
 BUNDLE_PATHS = {"boot-secrets": CENTRAL_VAULT}
 
 

@@ -97,8 +97,8 @@ def test_plain_state_dirs_and_pool_unit_contract() -> None:
 def test_declared_photos_hook_is_shipped_at_the_table_path() -> None:
     table = StorageTable()
     assert table.service_hook_for("photos") == "/var/lib/materia/scripts/immich-dump.sh"
-    manifest = (REPO_ROOT / "units/materia/state/components/immich/MANIFEST.toml").read_text()
-    service = (REPO_ROOT / "units/materia/state/components/immich/immich-dump.service").read_text()
+    manifest = (REPO_ROOT / "components/immich/component.toml").read_text()
+    service = (REPO_ROOT / "components/immich/resources/immich-dump.service").read_text()
     assert 'Scripts = ["immich-dump.sh"]' in manifest
     assert "ExecStart=/var/lib/materia/scripts/immich-dump.sh" in service
     assert not (REPO_ROOT / "units/hosts/server/state/scripts/immich-dump.sh").exists()

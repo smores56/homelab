@@ -1,0 +1,13 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["server"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+Secrets = ["opdshelf-admin-password"]
+
+[[Services]]
+Service = "opdshelf.service"
+RestartedBy = ["opdshelf.container", "opdshelf.network"]
+
+[[Services]]
+Service = "opdshelf-network.service"
+RestartedBy = ["opdshelf.network"]

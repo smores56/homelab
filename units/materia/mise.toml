@@ -1,0 +1,8 @@
+[task_config.input_groups]
+extras = [
+  "../../components/**",
+  "../../secrets/vault.yml",
+  "../../hosts.toml",
+  "../../units/dotfiles/common/state/**",
+  "../../units/dotfiles/engine/state/**",
+]

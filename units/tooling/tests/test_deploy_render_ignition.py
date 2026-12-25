@@ -257,7 +257,7 @@ def test_missing_output_value_is_refused(butane: Butane) -> None:
 def test_renderer_source_only_decrypts_account_hash_and_names_no_stale_passphrase() -> None:
     source = SOURCE.read_text(encoding="utf-8")
     assert source.count('"--decrypt"') == 1
-    assert "units/materia/state/secrets/vault.yml" in source
+    assert "secrets/vault.yml" in source
     assert '\'["hosts"]["server"]["smores"]["password_hash"]\'' in source
     for stale in (
         "root-recovery-passphrase",
@@ -273,7 +273,7 @@ class FakeRepo:
         self.root = root
         (root / "units/platform/state/containers").mkdir(parents=True)
         (root / "units/platform/state/ssh/authorized-keys.d").mkdir(parents=True)
-        (root / "units/materia/state/secrets").mkdir(parents=True)
+        (root / "secrets").mkdir(parents=True)
         (root / "units/hosts/server/state/ignition/operator").mkdir(parents=True)
         (root / "units/hosts/edge/state/ignition").mkdir(parents=True)
         (root / "units/platform/state/pins.env").write_text(
@@ -292,7 +292,7 @@ class FakeRepo:
             "ssh-ed25519 warpgate\n",
             encoding="utf-8",
         )
-        (root / "units/materia/state/secrets/vault.yml").write_text("hosts: {}\n", encoding="utf-8")
+        (root / "secrets/vault.yml").write_text("hosts: {}\n", encoding="utf-8")
         operator = root / "units/hosts/server/state/ignition/operator"
         (operator / "derived-image").write_text(
             "ghcr.io/smores56/homelab/server:latest\n",
@@ -397,9 +397,7 @@ def test_real_mode_check_uses_fixture_hash_when_sops_cannot_decrypt(
         env={"SOPS_BIN": str(sops)},
     )
     assert rc == 0
-    assert (
-        "warning: could not read the account hash from units/materia/state/secrets/vault.yml" in err
-    )
+    assert "warning: could not read the account hash from secrets/vault.yml" in err
     assert "warning: --check validates the template with a fixture hash" in err
     assert "render-ignition: butane accepted" in out
 
@@ -435,7 +433,7 @@ def test_real_mode_render_extracts_the_host_account_hash_from_the_central_vault(
         "--decrypt",
         "--extract",
         '["hosts"]["server"]["smores"]["password_hash"]',
-        str(fake_repo.root / "units/materia/state/secrets/vault.yml"),
+        str(fake_repo.root / "secrets/vault.yml"),
     ]
 
 
@@ -462,7 +460,7 @@ def test_real_mode_render_refuses_when_sops_cannot_decrypt(
     )
     assert rc == 1
     assert "  sops: no identity" in err
-    assert "cannot read the smores password hash from units/materia/state/secrets/vault.yml" in err
+    assert "cannot read the smores password hash from secrets/vault.yml" in err
     assert not out_path.exists()
 
 

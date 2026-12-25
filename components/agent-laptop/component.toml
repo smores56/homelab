@@ -1,0 +1,37 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["laptop"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+#
+# The laptop's own agent component. agent-coding runs as a rootful numeric
+# uid/gid 1000 Quadlet with the shared agent-config entrypoint and templates
+# mounted read-only from the shared component; the single local agentgateway
+# broker holds the two provider credentials and reaches upstream through its
+# secret-free egress proxy. The two gateway secrets are owner-migration gates:
+# the tracked vault has no components.agent-laptop.* leaves for them yet, so
+# this manifest declares only the coding-server password until that operator
+# migration lands, and the broker service stays inert and disabled until then.
+# The secret-free egress proxy stays active because coding bootstrap uses it.
+Secrets = ["agent-laptop-coding-password"]
+
+[[Services]]
+Service = "agent-coding.service"
+RestartedBy = ["agent-coding.container"]
+
+[[Services]]
+Service = "agent-laptop-gateway-network.service"
+RestartedBy = ["agent-laptop-gateway.network"]
+
+[[Services]]
+Service = "agent-laptop-egress-network.service"
+RestartedBy = ["agent-laptop-egress.network"]
+
+[[Services]]
+Service = "agent-laptop-agentgateway.service"
+State = "inert"
+Disabled = true
+RestartedBy = ["agent-laptop-agentgateway.container", "gateway/agents.yaml", "agent-laptop-gateway.network"]
+
+[[Services]]
+Service = "agent-laptop-agentgateway-egress.service"
+RestartedBy = ["agent-laptop-agentgateway-egress.container", "gateway/agents-egress.yaml", "agent-laptop-gateway.network", "agent-laptop-egress.network"]

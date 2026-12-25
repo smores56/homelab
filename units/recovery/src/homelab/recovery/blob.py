@@ -55,9 +55,9 @@ REPOSITORY = (
 ENDPOINT = "https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com"
 USERNAME = "sam@sammohr.dev"
 REGION = "auto"
-BLOB_PATH = Path("units/materia/state/components/gateway/recovery.secret.json")
+BLOB_PATH = Path("components/gateway/resources/recovery.secret.json")
 
-VAULT_PATH = Path("units/materia/state/secrets/vault.yml")
+VAULT_PATH = Path("secrets/vault.yml")
 RESTIC_EXTRACT = '["hosts"]["server"]["restic"]["password"]'
 R2_ID_EXTRACT = '["recovery"]["cloudflare"]["r2_access_keys"]["restic_backup_ro"]["access_key_id"]'
 R2_SECRET_EXTRACT = (
@@ -372,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         "--repo-root",
         type=Path,
         default=Path("."),
-        help="where units/materia/state/secrets/vault.yml lives",
+        help="where secrets/vault.yml lives",
     )
     args = parser.parse_args(argv)
 

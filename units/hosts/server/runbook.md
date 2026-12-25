@@ -22,7 +22,7 @@ rm -f /tmp/tang-adv.json                            # both thumbprints must matc
 ls -l /dev/tpmrm0                                   # P2: TPM2 present
 cat /sys/class/tpm/tpm0/tpm_version_major
 export SOPS_AGE_KEY_FILE=/path/to/admin-keys.txt    # P3: kit decrypts (expect $6$)
-sops --decrypt --extract '["hosts"]["server"]["smores"]["password_hash"]' units/materia/state/secrets/vault.yml | cut -c1-3
+sops --decrypt --extract '["hosts"]["server"]["smores"]["password_hash"]' secrets/vault.yml | cut -c1-3
 disk=$(cat units/hosts/server/state/ignition/operator/disk)                  # P4: the 980
 lsblk -dno MODEL,SIZE,TRAN "$disk"
 lsblk -bno SIZE "$disk"
@@ -79,7 +79,7 @@ rmdir /tmp/homelab-kit
 ```
 
 The account hash (`hosts.server.smores.password_hash`) and other boot-only
-leaves live in `units/materia/state/secrets/vault.yml`. Project them into the
+leaves live in `secrets/vault.yml`. Project them into the
 host-staged age bundle before rendering Ignition:
 
 ```sh
@@ -415,10 +415,10 @@ both leaves with `/usr/bin/sops` and the machine age identity, rendering
 `/run/homelab/secrets/restic-password.yaml` mode `0600`:
 
 ```sh
-sops --config .sops.yaml units/materia/state/secrets/vault.yml
+sops --config .sops.yaml secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
 uv run --locked --all-packages homelab-tooling secrets-operator verify
-git add units/materia/state/secrets/vault.yml
+git add secrets/vault.yml
 git commit -m 'chore(secrets): rotate the backup runtime credential'
 ```
 
@@ -481,9 +481,9 @@ after the host applies it change PostgreSQL from the Podman secret before
 restarting consumers:
 
 ```sh
-sops --config .sops.yaml units/materia/state/secrets/vault.yml
+sops --config .sops.yaml secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
-git add units/materia/state/secrets/vault.yml
+git add secrets/vault.yml
 git commit -m 'chore(secrets): rotate the Immich database password'
 ```
 
@@ -507,9 +507,9 @@ resources are enabled.
 Each rotation edits the vault, verifies ciphertext and commits:
 
 ```sh
-sops --config .sops.yaml units/materia/state/secrets/vault.yml
+sops --config .sops.yaml secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
-git add units/materia/state/secrets/vault.yml
+git add secrets/vault.yml
 git commit -m 'chore(agent): rotate the agent runtime credential'
 ```
 
@@ -567,7 +567,7 @@ After merge and apply, restart the affected services:
 ### 3.6 Change the SOPS policy
 
 `homelab-tooling sops-policy` is canonical here: one profile and creation rule
-cover only `units/materia/state/secrets/vault.yml` with the canonical five age
+cover only `secrets/vault.yml` with the canonical five age
 recipients. `check-sops-drift` fails when `.sops.yaml` or the ciphertext
 recipient block drifts. Change recipients in
 `units/tooling/src/homelab/tooling/secrets.py`, then render and rekey:
@@ -599,7 +599,7 @@ written to `/run/homelab/secrets/notifications.yaml`; `deploy-page` reads it.
 Seed it like any output:
 
 ```sh
-sops --config .sops.yaml units/materia/state/secrets/vault.yml  # hosts.server.notifications: smortress-deploy: <ping url>
+sops --config .sops.yaml secrets/vault.yml  # hosts.server.notifications: smortress-deploy: <ping url>
 uv run --locked --all-packages homelab-tooling secrets-operator stage notifications.yaml
 sudo grep -q '^smortress-deploy:' /run/homelab/secrets/notifications.yaml && echo seeded
 ```
@@ -786,7 +786,7 @@ gh run watch --repo smores56/homelab
 A green run prints each built image's row for `homelab-tooling quadlet-images`.
 **Make each GHCR package public and confirm unauthenticated inspect before
 deploying an image that names it.** The Zot cache config is
-`units/materia/state/components/zot/config.json`, storage
+`components/zot/resources/config.json`, storage
 `/var/lib/cache/zot`, listener loopback only; a failed Zot falls back to the
 primary registry. Immich server and machine learning track the upstream
 `release` tag; Postgres stays held at `17-vectorchord1.5.0` because the
@@ -1013,11 +1013,11 @@ sudo jq -e '(.mcp.servers | keys == ["gateway"]) and
   .mcp.servers.gateway.oauth == false and
   (.mcp.servers.gateway | has("codemode") | not) and
   (has("websearch") | not)' \
-  units/materia/state/components/agent/templates/opencode.json
+  components/agent/resources/templates/opencode.json
 sudo jq -e '(.mcp.servers | keys == ["agent-tools"]) and
   .mcp.servers["agent-tools"].type == "remote" and
   .mcp.servers["agent-tools"].url == "http://10.89.75.2:18011/coding/mcp"' \
-  units/materia/state/components/agent-config/templates/coding/opencode.json
+  components/agent-config/resources/templates/coding/opencode.json
 sudo podman exec agent-coding sh -c 'test -n "$OPENCODE_SERVER_PASSWORD"'
 ```
 
@@ -1464,9 +1464,9 @@ Add the hub-generated key and token under `components.beszel` in the central
 vault; values enter Git only as SOPS ciphertext:
 
 ```sh
-sops --config .sops.yaml units/materia/state/secrets/vault.yml
+sops --config .sops.yaml secrets/vault.yml
 uv run --locked --all-packages homelab-tooling materia-vault check
-git add units/materia/state/secrets/vault.yml
+git add secrets/vault.yml
 git commit -m "feat(beszel): add the agent key and token"
 ```
 
@@ -1514,7 +1514,7 @@ so the dashboard reports systemd unit health.
 
 ### 5.26 Apply Navidrome as a Materia component
 
-`navidrome` lives at `units/materia/state/components/navidrome/`; the backup
+`navidrome` lives at `components/navidrome/resources/`; the backup
 plane covers `/raw/music` and `/state/navidrome`; `AutoUpdate=registry` moves
 the upstream tag.
 
@@ -1696,8 +1696,8 @@ secrets `components.warpgate.warpgate-encryption-key` (base64 32-byte
 and apply component state:
 
 ```sh
-sops --config .sops.yaml units/materia/state/secrets/vault.yml
-git add units/materia/state/secrets/vault.yml
+sops --config .sops.yaml secrets/vault.yml
+git add secrets/vault.yml
 git commit -m 'chore(secrets): add Warpgate runtime secrets'
 sudo systemctl restart materia-update.service
 ```
@@ -1758,7 +1758,7 @@ session.** `--enable-admin-token` reads `WARPGATE_ADMIN_TOKEN` from the
 permission is granted without a session or TOTP. It stays inside smortress
 root's accepted blast radius, is never placed in git, argv, logs or the agent
 context, and is rotated by editing `components.warpgate.warpgate-admin-token`
-ciphertext in `units/materia/state/secrets/vault.yml`, committing, running
+ciphertext in `secrets/vault.yml`, committing, running
 `sudo systemctl restart materia-update.service` to restage the
 `materia-warpgate-admin-token` Podman secret, and restarting
 `warpgate.service`; the old token stops working after the restart.
@@ -1841,7 +1841,7 @@ On first login use the bootstrap `admin` account and the current
 `warpgate-admin-password` value from the vault (read it as the operator, never
 paste it into a ticket, shell history or log), then immediately rotate it in the
 admin UI. Update `components.warpgate.warpgate-admin-password` in
-`units/materia/state/secrets/vault.yml` to the same new value and commit the
+`secrets/vault.yml` to the same new value and commit the
 ciphertext, so a future recovery uses the current password rather than the
 bootstrap one. Enroll the admin account's TOTP credential from the account
 settings and store no TOTP secret in git or logs.
@@ -2199,7 +2199,7 @@ proves the smores login key cannot authenticate root. Never weaken the loopback
 password denial or point root at the smores file.
 
 The committed GitOps files under
-`units/materia/state/components/warpgate/gitops/` define the non-default
+`components/warpgate/resources/gitops/` define the non-default
 `smortress-root` role and the `smortress` target (`roles: [smortress-root]`,
 `host: 127.0.0.1`, `port: 22`, `username: root`, `auth: {kind: publickey}`,
 with no `ignore`/prompt host-key setting). `warpgate-gitops.service` is a
@@ -2529,7 +2529,7 @@ index digest from its reviewed upstream tag and updating every copy together:
 
 - `units/tooling/src/homelab/tooling/_catalog.py` — the `warpgate|...` row and
   its release/date/commit provenance comment;
-- `units/materia/state/components/warpgate/warpgate.container`,
+- `components/warpgate/resources/warpgate.container`,
   `warpgate-bootstrap.service` and `warpgate-gitops.service` — the pinned
   image in every podman command;
 - `units/hosts/server/tests/test_warpgate.py`,
@@ -3011,16 +3011,16 @@ sudo zfs destroy tank/raw@resticprofile-photos-ssd
 sudo zfs destroy tank/state@resticprofile-photos-ssd
 ```
 
-The source is `units/tooling/src/homelab/tooling/backups.py`. Regenerate or
-fail on drift:
+The source is `components/backups/specs/backups.toml`. Render or check the
+native state:
 
 ```sh
-uv run --locked --all-packages homelab-tooling backups render
-uv run --locked --all-packages homelab-tooling backups check
+uv run --locked --all-packages homelab-tooling state render --output /tmp/state
+uv run --locked --all-packages homelab-tooling state check
 ```
 
-`backups check` and `units/materia/tests/test_backups.py` fail on byte drift or
-stale generated files; edit the spec, never generated files. The 33
+The contract suite and `units/materia/tests/test_backups.py` fail on drift;
+edit the spec, never generated native files. The 33
 `<service>-<target>` profiles and shared mixins live in
 `/var/lib/materia/components/backups/profiles.toml`. Validate with
 `resticprofile --config <profiles.toml> --name <profile> show` or

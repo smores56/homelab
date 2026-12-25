@@ -7,7 +7,7 @@ dotfiles, desktop apps and the bootstrap. The engine lives under
 host units under `units/hosts/laptop/state/dotfiles/desktop-linux/` and
 `units/hosts/work/state/dotfiles/{desktop-macos,work}/`. User secrets are
 encrypted in the homelab central vault at
-`units/materia/state/secrets/vault.yml`, not in
+`secrets/vault.yml`, not in
 `units/dotfiles/engine/state/`.
 
 Paths below are relative to `units/dotfiles/engine/state/` (the engine state

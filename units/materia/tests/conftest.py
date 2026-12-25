@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
-from homelab.materia.source import STATE_RELATIVE
+from homelab.tooling.state import render, write_output
 
 
-@pytest.fixture
-def state_root(repo_root: Path) -> Path:
-    """The exact hand-maintained native Materia source root."""
-    return repo_root / STATE_RELATIVE
+@pytest.fixture(scope="session")
+def state_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A freshly rendered native Materia repository from the named sources."""
+
+    external = os.environ.get("HOMELAB_STATE_ROOT")
+    if external:
+        return Path(external)
+    repo_root = Path(__file__).resolve().parents[3]
+    output = tmp_path_factory.mktemp("rendered-state")
+    write_output(output, render(repo_root))
+    return output

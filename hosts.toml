@@ -1,0 +1,8 @@
+# Host roles and their deployed hostnames. Component sources name role hosts;
+# the state renderer maps each role to its concrete hostname in the native
+# root MANIFEST.toml. The source-layout move replaces this map with
+# hosts/<role>/host.toml metadata.
+[hosts]
+server = "smortress"
+edge = "smoresnet"
+laptop = "smorespro"

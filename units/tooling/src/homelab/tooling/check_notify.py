@@ -238,7 +238,7 @@ def _command(args: list[str]) -> int:
 
     before = checker.problems
     for relative in (
-        "units/secrets/state/index.json",
+        "secrets/index.json",
         "units/hosts/server/state/rootfs/usr/share/homelab/secrets.manifest",
         "docs/secrets.md",
     ):

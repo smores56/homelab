@@ -3,4 +3,6 @@
 extras = [
   "README.md",
   "../../docs/recovery-kit.md",
+  "../../components/gateway/**",
+  "../../secrets/vault.yml",
 ]

@@ -1,9 +1,0 @@
-# Hand-maintained Materia component source: edit this manifest and its resources
-# directly.
-[[Services]]
-Service = "navidrome.service"
-RestartedBy = ["navidrome.container", "navidrome.network"]
-
-[[Services]]
-Service = "navidrome-network.service"
-RestartedBy = ["navidrome.network"]

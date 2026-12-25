@@ -1,5 +1,0 @@
-# Hand-maintained Materia component source: edit this manifest and its resources
-# directly.
-[[Services]]
-Service = "stremio.service"
-RestartedBy = ["stremio.container"]

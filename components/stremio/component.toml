@@ -1,0 +1,7 @@
+# Role hosts this component deploys to; the state renderer maps roles to hostnames.
+Hosts = ["laptop"]
+
+# Component source: rendered into native Materia resources and MANIFEST.toml.
+[[Services]]
+Service = "stremio.service"
+RestartedBy = ["stremio.container"]

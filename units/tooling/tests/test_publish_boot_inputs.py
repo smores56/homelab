@@ -95,7 +95,7 @@ def test_listed_inputs_are_committed_final_image_inputs() -> None:
         "units/agents/agent-runtime/image/Containerfile",
         "units/tooling/src/homelab/tooling/images.py",
         "units/tooling/tests/test_build_check.py",
-        "units/materia/state/secrets/vault.yml",
+        "secrets/vault.yml",
         "units/hosts/laptop/state/sysext/layers/laptop-session-apps/manifest.toml",
     ):
         assert forbidden not in server_lines, forbidden
@@ -160,7 +160,7 @@ def test_digest_tracks_copied_input_bytes_only(tmp_path: Path) -> None:
     )
     before = digest("--host", "server", "--base", "sha256:aaa", cwd=repo)
 
-    runtime = repo / "units/materia/state/secrets"
+    runtime = repo / "secrets"
     runtime.mkdir(parents=True)
     (runtime / "vault.yml").write_text("runtime\n", encoding="utf-8")
     (repo / "units/hosts/server/state/rootfs/usr/share/ignored").mkdir(parents=True)

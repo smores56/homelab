@@ -449,6 +449,9 @@ class PlaneCatalog:
             if path == root or path.startswith(root + "/"):
                 return True
         explicit_roots = (
+            "components/",
+            "secrets/",
+            "hosts.toml",
             "units/hosts/",
             "units/platform/",
             "units/materia/",
@@ -489,7 +492,7 @@ class PlaneCatalog:
         tooling = self._publish_tooling_target(normalized)
         if tooling is not None:
             targets.append(tooling)
-        materia = re.match(r"^units/materia/state/components/([^/]+)/", normalized)
+        materia = re.match(r"^components/([^/]+)/", normalized)
         if materia is not None:
             component = materia.group(1)
             targets.append(
@@ -501,7 +504,11 @@ class PlaneCatalog:
                     "none",
                 )
             )
-        elif normalized.startswith("units/materia/state/"):
+        elif (
+            normalized.startswith("components/")
+            or normalized.startswith("secrets/")
+            or normalized == "hosts.toml"
+        ):
             targets.append(Target("materia", "materia-state", "state", ("materia-state",), "none"))
         elif normalized.startswith("units/materia/"):
             targets.append(

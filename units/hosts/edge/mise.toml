@@ -3,8 +3,10 @@
 # its trigger guards.
 [task_config.input_groups]
 extras = [
-  "../../materia/state/components/gateway/**",
+  "../../../components/gateway/**",
   "../../tofu/state/tailscale.tf",
   "README.md",
   "runbook.md",
+  "../../../secrets/vault.yml",
+  "../../../hosts.toml",
 ]

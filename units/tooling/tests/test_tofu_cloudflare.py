@@ -35,7 +35,7 @@ esac
 
 
 def _vault(tmp_path: Path, *, write: bool = True) -> Path:
-    vault = tmp_path / "units" / "materia" / "state" / "secrets" / "vault.yml"
+    vault = tmp_path / "secrets" / "vault.yml"
     if write:
         vault.parent.mkdir(parents=True, exist_ok=True)
         vault.write_text(

@@ -6,12 +6,14 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
+from homelab.tooling import state
 
 
 def _write_exe(path: Path, content: str) -> Path:
@@ -28,7 +30,11 @@ def _command_output_line(output: str, prefix: str, profile: str) -> str:
     raise AssertionError(f"{profile}: missing {prefix} in {output}")
 
 
-MATERIA = "units/materia/state/components"
+_REPO = Path(__file__).resolve().parents[4]
+_STATE_TMP = tempfile.TemporaryDirectory(prefix="homelab-state-")
+_STATE = Path(_STATE_TMP.name)
+state.write_output(_STATE, state.render(_REPO))
+MATERIA = str(_STATE / "components")
 TARGETS = ("ssd", "hdd", "r2")
 REPOSITORIES = {
     "ssd": "/var/lib/restic/ssd/restic",
@@ -254,7 +260,7 @@ def test_backup_services_bracket_recovery_points(repo_root: Path, tooling_cli, l
         completed = tooling_cli(
             "storage-layout",
             "unit_write_findings",
-            path.relative_to(repo_root).as_posix(),
+            str(path),
         )
         assert completed.returncode == 0
         assert completed.stdout.strip() == ""

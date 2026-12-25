@@ -61,7 +61,7 @@ def _resolve_bundle(index: dict, name: str) -> str | None:
 
 
 def _central_vault(root: Path) -> Path | None:
-    path = root / "units" / "materia" / "state" / "secrets" / "vault.yml"
+    path = root / "secrets" / "vault.yml"
     if path.is_file():
         return path
     _die("secrets-operator", "the central vault ciphertext is missing")
@@ -78,11 +78,7 @@ def _as_root(args: list[str], root_cmd: str) -> int:
 
 def _secrets_operator_command(argv: list[str]) -> int:
     root = find_checkout_root()
-    index_path = Path(
-        _env_default(
-            "SMORTRESS_SECRETS_INDEX", str(root / "units" / "secrets" / "state" / "index.json")
-        )
-    )
+    index_path = Path(_env_default("SMORTRESS_SECRETS_INDEX", str(root / "secrets" / "index.json")))
     sops_bin = _env_default("SOPS_BIN", "sops")
     age_bin = _env_default("AGE_BIN", "age")
     stage_dst = _env_default(
@@ -151,7 +147,7 @@ def _secrets_operator_command(argv: list[str]) -> int:
                 boot_secrets.render_bundle(
                     root,
                     index_path=index_path,
-                    vault_path=root / "units" / "materia" / "state" / "secrets" / "vault.yml",
+                    vault_path=root / "secrets" / "vault.yml",
                     output_path=staged,
                     sops_bin=sops_bin,
                     age_bin=age_bin,

@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from homelab.tooling import state
 
 REPO = Path(__file__).resolve().parents[4]
 UNIT = REPO / "units" / "hosts" / "laptop"
@@ -121,9 +122,9 @@ def test_server_and_edge_have_no_runtime_sysext_to_stage(tmp_path: Path) -> None
         proc = _run(STAGE, "--host", host, "--out", str(tmp_path / host))
         assert proc.returncode == 2
         assert "unknown host" in proc.stderr
-    gateway = REPO / "units/materia/state/components/gateway/MANIFEST.toml"
+    gateway = REPO / "components/gateway/component.toml"
     assert gateway.stat().st_size > 0
-    manifest = (REPO / "units/materia/state/MANIFEST.toml").read_text(encoding="utf-8")
+    manifest = state.render(REPO).files["MANIFEST.toml"].content.decode("utf-8")
     assert 'Components = ["gateway", "websites"]' in manifest
 
 
@@ -251,7 +252,7 @@ def test_boundary_refuses_image_quadlet_outside_boot_contract(tmp_path: Path) ->
     image = _write(
         tmp_path / "image",
         "FROM scratch\n"
-        "COPY units/materia/state/components/agent/agent-local.container "
+        "COPY components/agent/resources/agent-local.container "
         "/usr/share/containers/systemd/foo.container\n",
     )
 
@@ -268,7 +269,7 @@ def test_boundary_allows_image_quadlet_named_by_boot_contract(tmp_path: Path) ->
     image = _write(
         tmp_path / "image",
         "FROM scratch\n"
-        "COPY units/materia/state/components/agent/agent-local.container "
+        "COPY components/agent/resources/agent-local.container "
         "/usr/share/containers/systemd/foo.container\n",
     )
 
@@ -289,7 +290,7 @@ def test_boundary_refuses_directory_copy_of_quadlets(tmp_path: Path) -> None:
     manifest = _write(tmp_path / "payload.tsv", "")
     image = _write(
         tmp_path / "image",
-        "FROM scratch\nCOPY units/materia/state/components/agent/ /usr/share/containers/systemd/\n",
+        "FROM scratch\nCOPY components/agent/resources /usr/share/containers/systemd/\n",
     )
 
     proc = _run(BOUNDARY, "--manifest", str(manifest), "--image", str(image))
@@ -317,7 +318,7 @@ def test_boundary_reads_quoted_quadlet_destination(tmp_path: Path) -> None:
     image = _write(
         tmp_path / "image",
         "FROM scratch\n"
-        "COPY units/materia/state/components/agent/agent-local.container "
+        "COPY components/agent/resources/agent-local.container "
         '"/usr/share/containers/systemd/foo.container"\n',
     )
 

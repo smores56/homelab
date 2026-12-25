@@ -4,4 +4,6 @@ extras = [
   "../../.github/workflows/tofu-plan-pr.yml",
   "../../.github/workflows/tofu-apply.yml",
   "../../units/tooling/**",
+  "../../secrets/vault.yml",
+  "../../components/**",
 ]

@@ -26,7 +26,7 @@ locals {
   # The MTA-STS policy version. `2026121201` is the first Fastmail policy: the
   # previous provider's id was its setup-wizard constant, and RFC 8461 §3.1 only
   # asks that the id move when the policy does. The document is the gateway
-  # component's (units/materia/state/components/gateway/Caddyfile), so any edit to it
+  # component's (components/gateway/resources/Caddyfile), so any edit to it
   # bumps this in the same commit.
   mail_mta_sts_id = "2026121201"
 
@@ -97,7 +97,7 @@ resource "cloudflare_dns_record" "mail_dmarc" {
 }
 
 # MTA-STS: the document is the gateway component's
-# (units/materia/state/components/gateway/Caddyfile, `mta-sts.sammohr.dev`) because
+# (components/gateway/resources/Caddyfile, `mta-sts.sammohr.dev`) because
 # Fastmail's setup flow asks for MX,
 # DKIM and SPF only and does not publish a custom-domain MTA-STS policy. The
 # policy names the same two MX hosts this file publishes. This TXT goes in only
