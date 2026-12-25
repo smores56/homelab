@@ -33,10 +33,11 @@ desktop session.
   policy regexes, git pathspec exclusions and prose shells are not reads.
 - The machine ships what it advertises. Zellij, jq, ImageMagick, wl-clipboard
   and OpenCode CLI are owner mise tools from the dotfiles global/Linux tables;
-  OpenCode desktop is the Flathub `ai.opencode.opencode` app. Syncthing and
-  Stremio are Materia system components. The server image ships no terminal
-  binary. The laptop runtime layers ship the complete Umbriel session whose
-  fallback config names only applications the image and layers install.
+  OpenCode desktop is the official self-updating Linux install seeded by the
+  dotfiles `desktop-linux` profile. Syncthing and Stremio are Materia system
+  components. The server image ships no terminal binary. The laptop runtime
+  layers ship the complete Umbriel session whose fallback config names only
+  applications the image and layers install.
 - `units/dotfiles/` layers the human environment: `engine` holds code, CLIs,
   shared mise config/locks and state; `common` and `personal` are state-only
   profile units. Host-specific payloads live with their host unit:

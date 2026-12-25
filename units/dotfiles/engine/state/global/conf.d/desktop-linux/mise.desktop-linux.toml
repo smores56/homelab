@@ -28,20 +28,15 @@ exclude = ["/*"]
 # The Fastmail Flatpak's exported entry advertises no calendar or webcal MIME
 # types; this override adds them while launching the same installed Flatpak.
 "~/.local/share/applications/com.fastmail.Fastmail.desktop" = { variants = [{ os = "linux" }] }
-# OpenCode desktop is the Flathub ai.opencode.opencode app declared in the
-# desktop-linux mise profile; its Flatpak exports the desktop entry and icon.
-# Retire the old self-updating AppImage launcher, seed helper, custom entry,
-# icons and downloaded AppImages so an apply removes their live files.
+# OpenCode desktop is the official self-updating Linux install under
+# ~/.local/opt/opencode-desktop, seeded once by the post-packages hook; its
+# desktop entry and icons belong to the upstream installer and updater.
+# Retire the old AppImage launcher, seed helper and downloaded AppImages so an
+# apply removes their live files.
 "~/.local/bin/opencode-desktop" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/bin/opencode-desktop-seed" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/applications/ai.opencode.desktop.desktop" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/opt/opencode-desktop/opencode-desktop-linux-x86_64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.local/opt/opencode-desktop/opencode-desktop-linux-arm64.AppImage" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/32x32/apps/opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/64x64/apps/opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/128x128/apps/opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/256x256/apps/opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
-"~/.local/share/icons/hicolor/512x512/apps/opencode.png" = { mode = "absent", variants = [{ os = "linux" }] }
 "~/.config/noctalia" = { mode = "symlink-each", variants = [{ os = "linux" }] }
 # Rosé Pine Moon via Noctalia's built-in GTK templates; the files below only
 # import the stylesheets they generate.

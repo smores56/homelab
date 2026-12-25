@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import json
 import os
 import socket
 import stat
@@ -292,6 +294,337 @@ def test_install_desktop_theme_digest_mismatch_skips_icons(
     calls = log.read_text(encoding="utf-8")
     assert "icon-theme" not in calls
     assert "gtk-theme" in calls
+
+
+# --- install-opencode-desktop -----------------------------------------------
+
+
+def _opencode_desktop_archive(tmp_path: Path, script: str) -> Path:
+    source = tmp_path / "opencode-desktop-src"
+    binary = source / "bin/opencode"
+    write_executable(binary, script)
+    share = source / "share/applications/ai.opencode.desktop.desktop"
+    share.parent.mkdir(parents=True)
+    share.write_text("[Desktop Entry]\nName=OpenCode\n", encoding="utf-8")
+    archive = tmp_path / "opencode-desktop-linux-x86_64.tar.zst"
+    with tarfile.open(archive, "w:zst") as tar:
+        tar.add(binary, arcname="bin/opencode")
+        tar.add(share, arcname="share/applications/ai.opencode.desktop.desktop")
+    return archive
+
+
+def _opencode_desktop_curl(
+    tmp_path: Path,
+    archive: Path,
+    *,
+    sha256: str | None = None,
+    fail_download: bool = False,
+) -> Path:
+    digest = sha256 or hashlib.sha256(archive.read_bytes()).hexdigest()
+    metadata = tmp_path / "latest.json"
+    metadata.write_text(
+        json.dumps(
+            {
+                "metadata": {
+                    "targets": {
+                        "linux-x64-zst": {
+                            "url": (
+                                "https://opencode.ai/files/bin/test/"
+                                "opencode-desktop-linux-x86_64.tar.zst"
+                            ),
+                            "sha256": digest,
+                            "size": archive.stat().st_size,
+                        }
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    download = "exit 22" if fail_download else f'cp "{archive}" "$out"'
+    fake = tmp_path / "bin"
+    write_executable(
+        fake / "curl",
+        f'''#!/bin/sh
+printf '%s\\n' "$*" >> "$CURL_LOG"
+out=
+url=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out=$2; shift 2 ;;
+    https://*) url=$1; shift ;;
+    *) shift ;;
+  esac
+done
+case "$url" in
+  */update/api/latest/desktop/opencode) cp "{metadata}" "$out" ;;
+  *) {download} ;;
+esac
+''',
+    )
+    return fake
+
+
+def test_opencode_desktop_installs_once_with_upstream_installer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from homelab.dotfiles import opencode_desktop
+
+    home = tmp_path / "home"
+    home.mkdir()
+    prefix = home / ".local/opt/opencode-desktop"
+    prefix.mkdir(parents=True)
+    for name in opencode_desktop.LEGACY_APPIMAGES:
+        (prefix / name).write_text("old appimage\n", encoding="utf-8")
+    legacy_desktop = home / ".local/share/applications/ai.opencode.desktop.desktop"
+    legacy_desktop.parent.mkdir(parents=True)
+    legacy_desktop.write_text("custom desktop\n", encoding="utf-8")
+    legacy_icon = home / ".local/share/icons/hicolor/32x32/apps/opencode.png"
+    legacy_icon.parent.mkdir(parents=True)
+    legacy_icon.write_text("custom icon\n", encoding="utf-8")
+    wrapper = home / ".local/bin/opencode"
+    wrapper.parent.mkdir(parents=True)
+    write_executable(wrapper, "#!/bin/sh\necho existing wrapper\n")
+
+    archive = _opencode_desktop_archive(
+        tmp_path,
+        """#!/bin/sh
+printf '%s\\n' "$*" >> "$OPENCODE_INSTALL_LOG"
+prefix=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --prefix) prefix=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ -e "$(dirname "$0")/../share/applications/ai.opencode.desktop.desktop" ] || exit 3
+mkdir -p "$prefix"
+printf '{"schema": 1, "xdg_registered": true}\\n' > "$prefix/install.json"
+""",
+    )
+    fake = _opencode_desktop_curl(tmp_path, archive)
+    curl_log = tmp_path / "curl.log"
+    install_log = tmp_path / "install.log"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+    monkeypatch.setenv("CURL_LOG", str(curl_log))
+    monkeypatch.setenv("OPENCODE_INSTALL_LOG", str(install_log))
+    monkeypatch.setattr(opencode_desktop, "uname_s", lambda: "Linux")
+
+    assert opencode_desktop.main([]) == 0
+    assert not (prefix / opencode_desktop.LEGACY_APPIMAGES[0]).exists()
+    assert not (prefix / opencode_desktop.LEGACY_APPIMAGES[1]).exists()
+    assert not legacy_desktop.exists()
+    assert not legacy_icon.exists()
+    assert wrapper.read_text(encoding="utf-8") == "#!/bin/sh\necho existing wrapper\n"
+    assert (prefix / "install.json").is_file()
+    assert install_log.read_text(encoding="utf-8").splitlines() == [
+        f"--install-linux --prefix {prefix}"
+    ]
+    curl_call = curl_log.read_text(encoding="utf-8")
+    assert opencode_desktop.METADATA_URL in curl_call
+    assert "opencode.ai/files/bin/test/opencode-desktop-linux-x86_64.tar.zst" in curl_call
+    assert "installed official OpenCode desktop" in capsys.readouterr().err
+
+    # Once install.json exists, the app's updater owns everything. Bootstrap
+    # neither downloads nor rewrites the upstream-managed XDG files.
+    upstream_desktop = home / ".local/share/applications/ai.opencode.desktop.desktop"
+    upstream_icon = home / ".local/share/icons/hicolor/32x32/apps/opencode.png"
+    upstream_desktop.write_text("upstream desktop\n", encoding="utf-8")
+    upstream_icon.write_text("upstream icon\n", encoding="utf-8")
+    assert opencode_desktop.main([]) == 0
+    assert curl_log.read_text(encoding="utf-8") == curl_call
+    assert install_log.read_text(encoding="utf-8").splitlines() == [
+        f"--install-linux --prefix {prefix}"
+    ]
+    assert upstream_desktop.read_text(encoding="utf-8") == "upstream desktop\n"
+    assert upstream_icon.read_text(encoding="utf-8") == "upstream icon\n"
+
+
+def test_opencode_desktop_retries_an_unregistered_existing_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homelab.dotfiles import opencode_desktop
+
+    home = tmp_path / "home"
+    prefix = home / ".local/opt/opencode-desktop"
+    prefix.mkdir(parents=True)
+    (prefix / "install.json").write_text(
+        '{"schema": 1, "xdg_registered": false}\n', encoding="utf-8"
+    )
+    archive = _opencode_desktop_archive(
+        tmp_path,
+        """#!/bin/sh
+printf '%s\\n' "$*" >> "$OPENCODE_INSTALL_LOG"
+prefix=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --prefix) prefix=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+printf '{"schema": 1, "xdg_registered": true}\\n' > "$prefix/install.json"
+""",
+    )
+    fake = _opencode_desktop_curl(tmp_path, archive)
+    install_log = tmp_path / "install.log"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+    monkeypatch.setenv("CURL_LOG", str(tmp_path / "curl.log"))
+    monkeypatch.setenv("OPENCODE_INSTALL_LOG", str(install_log))
+    monkeypatch.setattr(opencode_desktop, "uname_s", lambda: "Linux")
+
+    assert opencode_desktop.main([]) == 0
+    assert install_log.read_text(encoding="utf-8").strip() == f"--install-linux --prefix {prefix}"
+    assert opencode_desktop._has_registered_install(prefix)
+
+
+def test_opencode_desktop_keeps_legacy_files_when_download_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from homelab.dotfiles import opencode_desktop
+
+    home = tmp_path / "home"
+    prefix = home / ".local/opt/opencode-desktop"
+    prefix.mkdir(parents=True)
+    legacy_appimage = prefix / opencode_desktop.LEGACY_APPIMAGES[0]
+    legacy_appimage.write_text("old appimage\n", encoding="utf-8")
+    legacy_desktop = home / ".local/share/applications/ai.opencode.desktop.desktop"
+    legacy_desktop.parent.mkdir(parents=True)
+    legacy_desktop.write_text("custom desktop\n", encoding="utf-8")
+    archive = _opencode_desktop_archive(tmp_path, "#!/bin/sh\nexit 0\n")
+    fake = _opencode_desktop_curl(tmp_path, archive, fail_download=True)
+    install_log = tmp_path / "install.log"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+    monkeypatch.setenv("CURL_LOG", str(tmp_path / "curl.log"))
+    monkeypatch.setenv("OPENCODE_INSTALL_LOG", str(install_log))
+    monkeypatch.setattr(opencode_desktop, "uname_s", lambda: "Linux")
+
+    assert opencode_desktop.main([]) == 1
+    assert "could not download" in capsys.readouterr().err
+    assert legacy_appimage.is_file()
+    assert legacy_desktop.is_file()
+    assert not install_log.exists()
+    assert not (prefix / "install.json").exists()
+
+
+def test_opencode_desktop_rejects_checksum_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from homelab.dotfiles import opencode_desktop
+
+    home = tmp_path / "home"
+    home.mkdir()
+    archive = _opencode_desktop_archive(tmp_path, "#!/bin/sh\nexit 0\n")
+    fake = _opencode_desktop_curl(tmp_path, archive, sha256="0" * 64)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+    monkeypatch.setenv("CURL_LOG", str(tmp_path / "curl.log"))
+    monkeypatch.setattr(opencode_desktop, "uname_s", lambda: "Linux")
+
+    assert opencode_desktop.main([]) == 1
+    assert "checksum mismatch" in capsys.readouterr().err
+    assert not (home / ".local/opt/opencode-desktop/install.json").exists()
+
+
+def test_opencode_desktop_refuses_unsafe_archive_and_usage_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from homelab.dotfiles import opencode_desktop
+
+    home = tmp_path / "home"
+    home.mkdir()
+    archive = tmp_path / "unsafe.tar.zst"
+    with tarfile.open(archive, "w:zst") as tar:
+        info = tarfile.TarInfo("../escape")
+        payload = b"escape\n"
+        info.size = len(payload)
+        tar.addfile(info, io.BytesIO(payload))
+    fake = _opencode_desktop_curl(tmp_path, archive)
+    curl_log = tmp_path / "curl.log"
+    install_log = tmp_path / "install.log"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+    monkeypatch.setenv("CURL_LOG", str(curl_log))
+    monkeypatch.setenv("OPENCODE_INSTALL_LOG", str(install_log))
+    monkeypatch.setattr(opencode_desktop, "uname_s", lambda: "Linux")
+
+    assert opencode_desktop.main([]) == 1
+    assert "could not extract" in capsys.readouterr().err
+    assert not (tmp_path / "escape").exists()
+    assert not install_log.exists()
+
+    assert opencode_desktop.main(["--help"]) == 2
+    assert "usage: install-opencode-desktop.sh" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    (
+        ("echo boom >&2\nexit 1", "upstream installer failed: boom"),
+        (
+            "printf 'not json\\n' > \"$prefix/install.json\"",
+            "did not write a valid install.json",
+        ),
+        (
+            'printf \'{"schema": 1, "xdg_registered": false}\\n\' > "$prefix/install.json"',
+            "did not register the desktop entry",
+        ),
+    ),
+)
+def test_opencode_desktop_rejects_failed_or_unregistered_installs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    body: str,
+    error: str,
+) -> None:
+    from homelab.dotfiles import opencode_desktop
+
+    home = tmp_path / "home"
+    home.mkdir()
+    archive = _opencode_desktop_archive(
+        tmp_path,
+        f"""#!/bin/sh
+prefix=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --prefix) prefix=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+mkdir -p "$prefix"
+{body}
+""",
+    )
+    fake = _opencode_desktop_curl(tmp_path, archive)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}")
+    monkeypatch.setenv("CURL_LOG", str(tmp_path / "curl.log"))
+    monkeypatch.setattr(opencode_desktop, "uname_s", lambda: "Linux")
+
+    assert opencode_desktop.main([]) == 1
+    assert error in capsys.readouterr().err
+
+
+def test_opencode_desktop_skips_other_platforms(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homelab.dotfiles import opencode_desktop
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(opencode_desktop, "uname_s", lambda: "Darwin")
+    assert opencode_desktop.main([]) == 0
+    assert not (home / ".local/opt/opencode-desktop").exists()
 
 
 # --- install-zjstatus -------------------------------------------------------

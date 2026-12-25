@@ -16,6 +16,7 @@ SHIM_COMMANDS = {
     "add-sudo-credential.sh": "add-sudo-credential",
     "check-sudo-pins.sh": "check-sudo-pins",
     "install-desktop-theme.sh": "install-desktop-theme",
+    "install-opencode-desktop.sh": "install-opencode-desktop",
     "install-zjstatus.sh": "install-zjstatus",
 }
 
@@ -28,6 +29,7 @@ def test_pyproject_declares_package_console_entrypoints_and_dev_dependency(user_
     expected_targets = {
         "homelab-dotfiles-bootstrap": "homelab.dotfiles.bootstrap:main",
         "homelab-dotfiles-install-desktop-theme": "homelab.dotfiles.desktop_theme:main",
+        "homelab-dotfiles-install-opencode-desktop": "homelab.dotfiles.opencode_desktop:main",
         "homelab-dotfiles-install-user-dirs": "homelab.dotfiles.user_dirs:main",
         "homelab-dotfiles-sudo-credential": "homelab.dotfiles.sudo:add_credential_main",
         "homelab-dotfiles-check-sudo-pins": "homelab.dotfiles.sudo:check_pins_main",
@@ -49,19 +51,24 @@ def test_scripts_are_thin_executable_shims(state_root: Path, filename: str, comm
     assert len(text.splitlines()) <= 8
 
 
+@pytest.mark.parametrize(
+    ("filename", "usage"),
+    (
+        ("install-desktop-theme.sh", "usage: install-desktop-theme.sh"),
+        ("install-opencode-desktop.sh", "usage: install-opencode-desktop.sh"),
+    ),
+)
 def test_shim_help_dispatches_to_python_package(
-    state_root: Path, tmp_path: Path, clean_env
+    state_root: Path, tmp_path: Path, clean_env, filename: str, usage: str
 ) -> None:
     home = tmp_path / "home"
     home.mkdir()
     python_bin = Path(sys.executable).parent
     path = f"{python_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}"
     env = clean_env(home, path=path)
-    result = run_env(
-        ["/bin/sh", str(state_root / "scripts/install-desktop-theme.sh"), "--help"], env=env
-    )
+    result = run_env(["/bin/sh", str(state_root / "scripts" / filename), "--help"], env=env)
     assert result.returncode == 2, result.stderr
-    assert "usage: install-desktop-theme.sh" in result.stderr
+    assert usage in result.stderr
 
 
 def test_user_shell_glue_is_documented_and_retired_files_are_gone(

@@ -7,6 +7,7 @@ import sys
 from . import (
     bootstrap,
     desktop_theme,
+    opencode_desktop,
     sudo,
     user_dirs,
     zellij_plugin,
@@ -15,6 +16,7 @@ from . import (
 COMMANDS = {
     "bootstrap": bootstrap.main,
     "install-desktop-theme": desktop_theme.main,
+    "install-opencode-desktop": opencode_desktop.main,
     "install-user-dirs": user_dirs.main,
     "install-zjstatus": zellij_plugin.zjstatus_main,
     "add-sudo-credential": sudo.add_credential_main,

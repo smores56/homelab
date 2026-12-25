@@ -8,6 +8,7 @@ dependencies = []
 homelab-dotfiles = "homelab.dotfiles.cli:main"
 homelab-dotfiles-bootstrap = "homelab.dotfiles.bootstrap:main"
 homelab-dotfiles-install-desktop-theme = "homelab.dotfiles.desktop_theme:main"
+homelab-dotfiles-install-opencode-desktop = "homelab.dotfiles.opencode_desktop:main"
 homelab-dotfiles-install-zjstatus = "homelab.dotfiles.zellij_plugin:zjstatus_main"
 homelab-dotfiles-install-user-dirs = "homelab.dotfiles.user_dirs:main"
 homelab-dotfiles-sudo-credential = "homelab.dotfiles.sudo:add_credential_main"

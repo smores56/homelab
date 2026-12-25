@@ -98,10 +98,10 @@ default_scrolling_column_order = 10
 default_column_display = "tabbed"
 blur = true
 
-# OpenCode's Wayland app id is its Flathub application id; the restorer
-# matches the same id and tabs it with Zellij.
+# OpenCode's Wayland app id is its upstream desktop entry's StartupWMClass;
+# the restorer matches the same id and tabs it with Zellij.
 [[window_rule]]
-match.app_id = "^ai[.]opencode[.]opencode$"
+match.app_id = "^ai[.]opencode[.]desktop$"
 default_scrolling_column = "work"
 default_scrolling_column_order = 20
 default_column_display = "tabbed"
