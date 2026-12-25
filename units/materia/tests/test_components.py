@@ -647,6 +647,7 @@ def test_websites_component_owns_shared_assets_and_apply(state_root: Path) -> No
         == "/var/lib/materia/scripts/caddy-apply.sh"
     )
     script = (component / "caddy-apply.sh").read_text(encoding="utf-8")
+    assert "/var/lib/materia/source/components/websites" in script
     assert "/var/lib/materia/source/units/materia/state/components/websites" in script
     assert "/var/lib/materia/components/websites" in script
     assert "cannot restore websites content" in script

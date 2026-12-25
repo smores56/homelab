@@ -167,7 +167,7 @@ The image ships the boot contract, host units, storage, secret decryption,
 tailnet, greenboot, update units and Materia controller. Application runtime
 workloads — collectors, backup services/timers, Serve reconciler, Immich dump,
 GitHub capture and workload Quadlets — are native Materia state under
-`units/materia/state/`, applied by `materia-update.service`. There is no
+published at the root of the `state` branch, applied by `materia-update.service`. There is no
 first-boot layer fetch:
 
 ```sh

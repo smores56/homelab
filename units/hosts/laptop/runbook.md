@@ -923,16 +923,16 @@ Expected: enabled units active/enabled, `podman.socket` active, controller
 until migration (then active and five `600` files owned by the owner home's
 uid/gid), Documents ACL entries for `1000` and the owner in access and default
 ACLs, the first-sync marker exists, and the source HEAD contains
-`units/materia/state/components/agent-laptop/MANIFEST.toml`.
+`components/agent-laptop/MANIFEST.toml`.
 
-Drift is a read-only comparison of the local applied revision with remote main
+Drift is a read-only comparison of the local applied revision with remote state
 and the central vault metadata:
 
 ```sh
 remote=$(git ls-remote https://github.com/smores56/homelab refs/heads/main | cut -f1)
 applied=$(sudo git -C /var/lib/materia/source rev-parse HEAD)
 test "$applied" = "$remote" && echo source-current || echo "source-drift local=$applied remote=$remote"
-sudo diff -ru /var/lib/materia/components/agent-laptop /var/lib/materia/source/units/materia/state/components/agent-laptop \
+sudo diff -ru /var/lib/materia/components/agent-laptop /var/lib/materia/source/components/agent-laptop \
   >/dev/null && echo component-current || echo "component-drift (or not synced yet)"
 ```
 

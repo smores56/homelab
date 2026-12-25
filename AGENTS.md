@@ -20,8 +20,7 @@ them here or in unit docs. Shared workspace primitives and the
 `units/homelab` as `homelab-core`; code units are `homelab-<name>` packages
 under the `homelab` namespace.
 
-`units/materia/state/` is the native Materia repository the controllers read
-(`MATERIA_SOURCE_SUBPATH=units/materia/state`). Backup service units, timer
+The host controllers read the native Materia repository published on the `state` branch at its root (`MATERIA_GIT__BRANCH=state`, no source subpath). The source tree is still `units/materia/state/` on `main`; CI publishes it to the branch root. Backup service units, timer
 templates, `profiles.toml` and manifest backup blocks are rendered from
 `units/tooling/src/homelab/tooling/backups.py` and checked in; use
 `homelab-tooling backups render`/`check` rather than editing them by hand.

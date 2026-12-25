@@ -1,7 +1,7 @@
-# Materia applies the runtime state committed at units/materia/state. The source
-# is this repository over HTTPS with source_subpath, so a change lands by merging
-# it: no bootc build and no application stack rebuild for application or network
-# config.
+# Materia applies the runtime state published on the `state` branch. The branch
+# root is the complete native Materia repository; a change lands by merging to
+# main and letting CI render and publish it: no bootc build and no application
+# stack rebuild for application or network config.
 #
 # The last applied commit lives in /var/lib/materia, and rollback.kind=service
 # makes Materia check out the previous revision and re-apply it when a service
@@ -42,8 +42,7 @@ ExecStart=/usr/bin/env podman run --rm --replace --pull=newer --name materia \
   --security-opt label=disable \
   --env MATERIA_SOURCE__KIND=git \
   --env MATERIA_SOURCE__URL=https://github.com/smores56/homelab \
-  --env MATERIA_SOURCE_SUBPATH=units/materia/state \
-  --env MATERIA_GIT__BRANCH=main \
+  --env MATERIA_GIT__BRANCH=state \
   --env MATERIA_HOSTNAME=smortress \
   --env MATERIA_ROLLBACK__KIND=service \
   --env MATERIA_ATTRIBUTES=sops \

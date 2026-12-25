@@ -1,9 +1,11 @@
 # materia
 
-Native Materia deployment source for the homelab estate. `state/` is the exact
-native Materia source root: root `MANIFEST.toml`, `components/<name>/` with
+Native Materia deployment source for the homelab estate. `state/` is the source
+for the exact native Materia repository: root `MANIFEST.toml`, `components/<name>/` with
 each component's `MANIFEST.toml` and native resources, the grouped `backups`
-component's `profiles.toml`, and the SOPS `secrets/vault.yml`. Nothing
+component's `profiles.toml`, and the SOPS `secrets/vault.yml`. CI publishes that
+repository at the root of the `state` branch, and the hosts read the branch with
+`MATERIA_GIT__BRANCH=state` and no `MATERIA_SOURCE_SUBPATH`. Nothing
 non-native (`unit.toml`, tests, Python or docs) lives under `state/`. Backup
 service units, timer templates, `backups/profiles.toml` and the generated
 backup block in `backups/MANIFEST.toml` are rendered from the single
@@ -14,7 +16,7 @@ The server, edge and laptop Materia controllers read the source subdirectory
 over Git:
 
 ```sh
-MATERIA_SOURCE_SUBPATH=units/materia/state
+MATERIA_GIT__BRANCH=state
 MATERIA_SCRIPTS_DIR=/var/lib/materia/scripts
 MATERIA_ATTRIBUTES=sops
 MATERIA_SOPS__BASE_DIR=secrets
@@ -164,7 +166,7 @@ Live backup, restore, snapshot-hook and timer proofs are in
   changes.
 - `websites`: shared visual/content source for `sammohr.dev` and the owner
   root-access page. `caddy-apply.sh` restores the whole websites tree
-  byte-for-byte from `/var/lib/materia/source/units/materia/state/components/websites`
+  byte-for-byte from `/var/lib/materia/source/components/websites`
   before checking `/etc/caddy/site.env`, because Materia's text diff mangles
   binary assets; on smortress site.env is absent and only the restore runs.
   `SetupScript` and `CleanupScript` wire the fresh-install setup and cleanup.

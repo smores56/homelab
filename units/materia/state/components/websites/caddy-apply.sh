@@ -41,7 +41,12 @@ curl_bin=${CURL_BIN:-curl}
 config=${CADDY_CONFIG:-/var/lib/materia/components/gateway/Caddyfile}
 env_file=${CADDY_ENV_FILE:-/etc/caddy/site.env}
 site_root=${CADDY_SITE:-/var/lib/materia/components/websites}
-site_source=${CADDY_SITE_SOURCE:-/var/lib/materia/source/units/materia/state/components/websites}
+default_site_source=/var/lib/materia/source/components/websites
+# Transition fallback for the pre-state-branch source layout on main.
+if [[ ! -d $default_site_source && -d /var/lib/materia/source/units/materia/state/components/websites ]]; then
+  default_site_source=/var/lib/materia/source/units/materia/state/components/websites
+fi
+site_source=${CADDY_SITE_SOURCE:-$default_site_source}
 address=${CADDY_PROBE_ADDRESS:-127.0.0.1}
 names=(sammohr.dev resume.sammohr.dev keyboards.sammohr.dev www.sammohr.dev bootstrap.sammohr.dev mta-sts.sammohr.dev)
 
