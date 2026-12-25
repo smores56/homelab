@@ -1,0 +1,21 @@
+name: zz seed state
+
+on:
+  push:
+    paths:
+      - .apply/ready
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: seed the state branch
+        run: python3 .apply/apply_tree.py
