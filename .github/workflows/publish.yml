@@ -127,15 +127,56 @@ jobs:
       (needs.publish-sysext.result == 'success' || needs.publish-sysext.result == 'skipped') &&
       (needs.publish-hosts.result == 'success' || needs.publish-hosts.result == 'skipped')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
+      packages: read
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: publish the state repository at the branch root
+      - name: install skopeo for published image digests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - name: render the native state repository with resolved image digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          tooling_path="$GITHUB_WORKSPACE/units/tooling/src:$GITHUB_WORKSPACE/units/boot-helper/src"
+          built=$(PYTHONPATH="$tooling_path" python3 -c \
+            'from homelab.tooling._catalog import PUBLISH_PLAN_ORDER; print(" ".join(PUBLISH_PLAN_ORDER))')
+          : >"$RUNNER_TEMP/digests.txt"
+          for name in $built; do
+            digest=$(skopeo inspect --creds "${ACTOR}:${GH_TOKEN}" \
+              --format '{{.Digest}}' "docker://ghcr.io/smores56/homelab/${name}:latest")
+            printf '%s %s\n' "$name" "$digest" >>"$RUNNER_TEMP/digests.txt"
+          done
+          python3 -c 'import json,sys; print(json.dumps({line.split()[0]: line.split()[1] for line in open(sys.argv[1])}))' \
+            "$RUNNER_TEMP/digests.txt" >"$RUNNER_TEMP/image-digests.json"
+          PYTHONPATH="$tooling_path" python3 -m homelab.tooling.cli state render \
+            --output "$RUNNER_TEMP/rendered-state" \
+            --image-digests "$RUNNER_TEMP/image-digests.json" \
+            --require-digests
+          cat "$RUNNER_TEMP/image-digests.json"
+      - name: run the native Materia contract suite on the rendered repository
+        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          version: 2026.12.13
+          sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
+          cache: false
+      - name: verify rendered state against the native contract suite
+        env:
+          HOMELAB_STATE_ROOT: ${{ runner.temp }}/rendered-state
+          PYTHONPATH: ${{ github.workspace }}/units/tooling/src:${{ github.workspace }}/units/boot-helper/src
+        run: |
+          set -euo pipefail
+          mise exec -- uv run --locked --all-packages --with pytest-xdist==3.9.0 \
+            pytest -q units/materia/tests
+      - name: publish the rendered state repository at the branch root
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
@@ -155,8 +196,8 @@ jobs:
             git -C "$work" checkout -q --orphan state
           fi
           find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp -a units/materia/state/. "$work"/
+          cp -a "$RUNNER_TEMP/rendered-state/." "$work"/
           git -C "$work" add -A
-          git -C "$work" commit -q -m "state: ${SOURCE_SHA}"
+          git -C "$work" commit --allow-empty -q -m "state: ${SOURCE_SHA}"
           git -C "$work" push -q origin state
           printf 'published state branch from %s\n' "$SOURCE_SHA"
