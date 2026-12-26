@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 from homelab.materia.source import parse_unit_file
+
+MINIMUM_QUADLET_VERSION = (6, 0)
 
 
 def test_systemd_analyze_accepts_every_component_service_and_timer(
@@ -88,12 +91,32 @@ def _quadlet_generator() -> str | None:
     return None
 
 
+def _quadlet_generator_version(generator: str) -> tuple[int, ...] | None:
+    completed = subprocess.run(
+        [generator, "--version"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    match = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", completed.stdout + completed.stderr)
+    if completed.returncode != 0 or match is None:
+        return None
+    return tuple(int(part or 0) for part in match.groups())
+
+
 def test_podman_quadlet_generator_accepts_every_native_quadlet(
     state_root: Path, tmp_path: Path
 ) -> None:
     generator = _quadlet_generator()
     if generator is None:
         pytest.skip("podman Quadlet generator is not available on this host (CI installs Podman)")
+    version = _quadlet_generator_version(generator)
+    if version is None or version < MINIMUM_QUADLET_VERSION:
+        pytest.skip(
+            f"podman Quadlet generator {version} predates the Podman "
+            f"{'.'.join(map(str, MINIMUM_QUADLET_VERSION))}+ keys the host units use"
+        )
 
     quadlets = sorted(
         [
