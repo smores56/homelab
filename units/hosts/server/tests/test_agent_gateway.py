@@ -92,6 +92,8 @@ ALLOWED_CONNECT_HOSTS = {
     "sync-1.services.mozilla.com",
     "firefox.settings.services.mozilla.com",
     "content-signature-2.cdn.mozilla.net",
+    "opencode.ai",
+    "models.opencode.ai",
 }
 
 
