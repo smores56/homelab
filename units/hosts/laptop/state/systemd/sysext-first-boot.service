@@ -4,10 +4,11 @@ Description=Fetch and merge the runtime system extensions a boot cannot do witho
 # all, and the daily window is up to a day away. This pulls the required layers
 # before greetd; a host that already has the capability skips it, because the
 # timer is the steady state and a merge on every boot would fight it for
-# nothing. The host fact names the capability (for the laptop the session
-# wrapper /usr/bin/start-umbriel); hosts with no required layer name the
-# always-present layer config so the unit is a harmless no-op.
-ConditionPathExists=!/usr/bin/start-umbriel
+# nothing. The host fact names the capability (for the laptop the runtime
+# closure's /usr/bin/pipewire, which a legacy single-layer extension never
+# supplies); hosts with no required layer name the always-present layer config
+# so the unit is a harmless no-op.
+ConditionPathExists=!/usr/bin/pipewire
 After=network-online.target sysext-boot.service
 Wants=network-online.target
 # The boot's other merge goes first: sysext-boot applies what is already on

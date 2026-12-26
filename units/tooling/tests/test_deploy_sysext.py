@@ -122,6 +122,10 @@ exit 0
             "SYSEXT_PLANE_ROOT": str(self.plane),
             "STUB_DISSECT_RELEASE": str(self.host_release_file),
             "TMPDIR": str(self.tmpdir),
+            # Ignore an image-shipped /usr/share/homelab/sysext/layers.toml on
+            # the machine running the tests; this harness exercises the legacy
+            # single-layer SYSEXT_NAME path.
+            "SYSEXT_CONFIG": str(self.tmp / "absent-layers.toml"),
         }
 
     def run(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:

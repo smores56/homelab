@@ -318,11 +318,23 @@ sudo udevadm trigger --subsystem-match=block
 
 ### The boot fetched it, or the boot gave a shell
 
-`sysext-first-boot.service` is conditioned on missing `/usr/bin/start-umbriel`;
-it runs `/usr/libexec/sysext-update --first-boot` before greetd, bounded to five
-minutes, fetching and probing all three required layer capabilities. If the
-fetch cannot finish, `start-session` falls back to a login shell as `smores`
-and the 04:00 timer retries.
+`sysext-first-boot.service` is conditioned on missing `/usr/bin/pipewire`
+(the desktop-runtime closure, which a legacy single-layer extension never
+supplies); it runs `/usr/libexec/sysext-update --first-boot` before greetd,
+bounded to five minutes, fetching and probing all three required layer
+capabilities. If the fetch cannot finish, `start-session` falls back to a login
+shell as `smores` and the 04:00 timer retries.
+
+`sysext-boot` and the timer retire a stale host-prefixed
+`/var/lib/extensions/laptop.sysext.raw` and its `.prev` when that asset is no
+longer a configured layer. To recover a host that already booted into the new
+image before that migration ran:
+
+```sh
+sudo systemctl start sysext-update.service
+ls /var/lib/extensions   # three named layers, no laptop.sysext.raw
+sudo systemctl restart greetd   # or log out and in from a TTY
+```
 
 ```sh
 systemctl status sysext-first-boot.service

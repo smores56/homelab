@@ -233,6 +233,99 @@ def test_no_layers_is_a_harmless_noop(tmp_path: Path) -> None:
     assert h.log_lines() == []
 
 
+def test_boot_retires_unconfigured_legacy_asset_and_rollback_copy(tmp_path: Path) -> None:
+    h = Harness(tmp_path)
+    legacy = h.ext / "laptop.sysext.raw"
+    legacy.write_text("legacy\n", encoding="utf-8")
+    previous = h.ext / "laptop.sysext.raw.prev"
+    previous.write_text("older\n", encoding="utf-8")
+
+    proc = h.run("--boot")
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert not legacy.exists()
+    assert not previous.exists()
+    assert "boot: retired legacy laptop.sysext.raw" in proc.stdout
+    assert "systemd-sysext refresh" in h.log_lines()
+
+
+def test_update_retires_legacy_asset_and_prev_when_layers_are_unchanged(tmp_path: Path) -> None:
+    h = Harness(tmp_path)
+    h.publish("laptop-desktop.sysext.raw", label="desktop")
+    h.publish("laptop-apps.sysext.raw", label="apps")
+    for asset in ("laptop-desktop.sysext.raw", "laptop-apps.sysext.raw"):
+        (h.ext / asset).write_bytes((h.release / asset).read_bytes())
+    legacy = h.ext / "laptop.sysext.raw"
+    legacy.write_text("legacy\n", encoding="utf-8")
+    previous = h.ext / "laptop.sysext.raw.prev"
+    previous.write_text("older\n", encoding="utf-8")
+
+    proc = h.run()
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert not legacy.exists()
+    assert not previous.exists()
+    assert "retired legacy laptop.sysext.raw" in proc.stdout
+    refreshes = [line for line in h.log_lines() if line.startswith("systemd-sysext ")]
+    assert refreshes == ["systemd-sysext refresh"]
+
+
+def test_update_installing_named_layers_retires_legacy_asset_and_prev(tmp_path: Path) -> None:
+    h = Harness(tmp_path)
+    h.publish("laptop-desktop.sysext.raw", label="desktop")
+    h.publish("laptop-apps.sysext.raw", label="apps")
+    legacy = h.ext / "laptop.sysext.raw"
+    legacy.write_text("legacy\n", encoding="utf-8")
+    previous = h.ext / "laptop.sysext.raw.prev"
+    previous.write_text("older\n", encoding="utf-8")
+
+    proc = h.run()
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert not legacy.exists()
+    assert not previous.exists()
+    assert (h.ext / "laptop-desktop.sysext.raw").is_file()
+    assert (h.ext / "laptop-apps.sysext.raw").is_file()
+
+
+def test_first_boot_fetches_when_legacy_supplies_session_capability(tmp_path: Path) -> None:
+    h = Harness(tmp_path)
+    layers: list[dict[str, object]] = [
+        {
+            "name": "laptop-desktop-runtime",
+            "asset": "laptop-desktop-runtime.sysext.raw",
+            "required": True,
+            "capability": "/usr/bin/pipewire",
+        },
+        {
+            "name": "laptop-session-apps",
+            "asset": "laptop-session-apps.sysext.raw",
+            "required": True,
+            "capability": "/usr/bin/start-umbriel",
+        },
+    ]
+    for layer in layers:
+        h.publish(
+            str(layer["asset"]),
+            capability=str(layer["capability"]),
+            label=str(layer["name"]),
+        )
+    h.write_config(layers)
+    legacy = h.ext / "laptop.sysext.raw"
+    legacy.write_text("legacy\n", encoding="utf-8")
+    session = h.plane / "usr/bin/start-umbriel"
+    session.parent.mkdir(parents=True)
+    session.write_text("legacy merged\n", encoding="utf-8")
+
+    proc = h.run("--first-boot")
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert not legacy.exists()
+    for layer in layers:
+        assert (h.ext / str(layer["asset"])).is_file()
+    assert (h.plane / "usr/bin/pipewire").is_file()
+
+
 def test_layers_use_independent_streams_digests_and_prev_copies(tmp_path: Path) -> None:
     h = Harness(tmp_path)
     old_a = h.publish("laptop-desktop.sysext.raw", label="desktop old")
@@ -441,7 +534,7 @@ def test_first_boot_unit_is_bounded_and_ordered_before_greetd() -> None:
     template = (REPO / "units/hosts/laptop/state/systemd/sysext-first-boot.service").read_text(
         encoding="utf-8"
     )
-    assert "ConditionPathExists=!/usr/bin/start-umbriel" in template
+    assert "ConditionPathExists=!/usr/bin/pipewire" in template
     assert "Before=greetd.service" in template
     assert "--kill-after=30 300 /usr/libexec/sysext-update --first-boot" in template
     assert "TimeoutStartSec=360" in template
