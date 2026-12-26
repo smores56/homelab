@@ -14,7 +14,11 @@ from homelab.materia.source import (
     resource_files,
     unit_environment,
 )
-from homelab.tooling._catalog import app_image_matches
+from homelab.tooling._catalog import (
+    APP_REPO,
+    PUBLISH_PLAN_ORDER,
+    app_image_matches,
+)
 
 REQUIRED_COMPONENT_FILES: dict[str, set[str]] = {
     "agent-config": {
@@ -247,6 +251,15 @@ EXPECTED_CONTAINER_IMAGES: dict[str, str] = {
 }
 
 
+def _unpin_built_image(ref: str) -> str:
+    for name in PUBLISH_PLAN_ORDER:
+        tag = f"{APP_REPO}/{name}:latest"
+        digest_prefix = f"{APP_REPO}/{name}@sha256:"
+        if ref == tag or (ref.startswith(digest_prefix) and len(ref) == len(digest_prefix) + 64):
+            return tag
+    return ref
+
+
 def _unit(state_root: Path, component: str, filename: str) -> UnitFile:
     return parse_unit_file(state_root / "components" / component / filename)
 
@@ -303,7 +316,9 @@ def test_every_container_image_is_in_the_catalog_and_host_policy(
         image = unit.value("Container", "Image")
         assert image, f"{relative}: missing Container Image="
         actual_images[relative] = image
-    assert actual_images == EXPECTED_CONTAINER_IMAGES
+    assert {path: _unpin_built_image(image) for path, image in actual_images.items()} == (
+        EXPECTED_CONTAINER_IMAGES
+    )
 
     policy = load_json(repo_root / "units/platform/state/containers/policy.json")
     assert policy == {"default": [{"type": "insecureAcceptAnything"}]}
@@ -318,7 +333,9 @@ def test_every_container_image_is_in_the_catalog_and_host_policy(
     }
     for relative, image in sorted(actual_images.items()):
         assert image not in removed_custom, f"{relative}: retired custom image {image}"
-        assert app_image_matches(image), f"{relative}: {image} is not in the image catalog"
+        assert app_image_matches(_unpin_built_image(image)), (
+            f"{relative}: {image} is not in the image catalog"
+        )
 
 
 def test_agent_component_networks_and_restart_graph(state_root: Path) -> None:
@@ -594,7 +611,9 @@ def test_gateway_component_manifest_and_units(state_root: Path) -> None:
         "/var/lib/caddy:/var/lib/caddy:rw,z",
     )
     recovery = _unit(state_root, "gateway", "recovery.container")
-    assert recovery.value("Container", "Image") == "ghcr.io/smores56/homelab/recovery:latest"
+    recovery_image = recovery.value("Container", "Image")
+    assert recovery_image is not None
+    assert _unpin_built_image(recovery_image) == "ghcr.io/smores56/homelab/recovery:latest"
     assert recovery.value("Container", "AutoUpdate") == "registry"
     assert recovery.value("Container", "Network") == "host"
     assert recovery.value("Container", "User") == "1000:1000"
