@@ -210,8 +210,9 @@ host with no bootc image.
   `homelab-tooling build-check <host>` and `bootc container lint`, and ships no
   tooling, check modules or workspace venv. A change to the image is an image
   change and a maintenance-window reboot.
-- Only the laptop carries sysext layers, exactly three unsigned layers:
-  `laptop-desktop-runtime`, `laptop-session-apps`, `laptop-credential-apps`.
+- Only the laptop carries sysext layers, exactly four unsigned layers:
+  `laptop-desktop-runtime`, `laptop-session-apps`, `laptop-credential-apps`,
+  `laptop-print-runtime`.
   Layer payloads merge only under `/usr` and `/opt`; `/etc` is never overlaid.
   Check-boundary rules reject payload collisions, `/etc` paths, boot-contract
   shadows and image overlaps. Hosts without layer manifests install no sysext

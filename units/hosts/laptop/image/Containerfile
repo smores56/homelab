@@ -12,13 +12,14 @@
 # NetworkManager/Wi-Fi/Bluetooth firmware, systemd-resolved,
 # nftables/firewalld and the firewall zones, the Flatpak client with its masked
 # system helper, plymouth/kargs, the static container policy, the updater
-# material and the remaining host services. The runtime plane lives in three
+# material and the remaining host services. The runtime plane lives in four
 # unsigned system-extension layers under
 # units/hosts/laptop/state/sysext/layers/: laptop-desktop-runtime
 # (session/desktop runtime stack and shared library closure),
-# laptop-session-apps (Umbriel/portal/Noctalia/Luciole/theme and Ghostty), and
-# laptop-credential-apps (1Password and Zen /opt trees). No signing/verity
-# material, secret or per-machine state enters the image.
+# laptop-session-apps (Umbriel/portal/Noctalia/Luciole/theme and Ghostty),
+# laptop-credential-apps (1Password and Zen /opt trees) and
+# laptop-print-runtime (CUPS, driverless IPP backends and IPP-over-USB). No
+# signing/verity material, secret or per-machine state enters the image.
 #
 # Flatpak is the user app runtime: the image installs the client and declares
 # /var/lib/flatpak, while the desktop-linux mise profile adds Flathub and
@@ -103,7 +104,7 @@ LABEL org.opencontainers.image.title="smorespro image" \
 
 # The base is minimal: it ships systemd, NetworkManager, polkit, fwupd and
 # firmware splits. The desktop stack is not explicit here because it lives in
-# the three unsigned runtime sysext layers; this image carries only the boot contract.
+# the four unsigned runtime sysext layers; this image carries only the boot contract.
 #
 # iwlwifi-mld-firmware is not optional: this laptop's CNVi radio is MLD-only,
 # and the minimal base ships no iwlwifi firmware package at all.
@@ -131,7 +132,7 @@ LABEL org.opencontainers.image.title="smorespro image" \
 #
 # The keyboard/console locale is a base OS concern; the desktop, session,
 # credential runtime packages with their Terra/Fedora dependency
-# closure ride the three unsigned sysext layers, so no image package transaction
+# closure ride the four unsigned sysext layers, so no image package transaction
 # resolves or installs extension payloads here.
 #
 # fprintd/fprintd-pam are the login-critical fingerprint stacks and stay in

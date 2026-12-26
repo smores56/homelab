@@ -23,6 +23,7 @@ LAYERS = SYSEXT / "layers"
 DESKTOP_LAYER = LAYERS / "laptop-desktop-runtime"
 SESSION_LAYER = LAYERS / "laptop-session-apps"
 CREDENTIAL_LAYER = LAYERS / "laptop-credential-apps"
+PRINT_LAYER = LAYERS / "laptop-print-runtime"
 ONEPASSWORD_CONFIG = CREDENTIAL_LAYER / "1password.env"
 ZEN_CONFIG = CREDENTIAL_LAYER / "zen.env"
 ZEN_POLICY = CREDENTIAL_LAYER / "zen" / "distribution" / "policies.json"
@@ -499,6 +500,56 @@ def test_onepassword_payload_refuses_malformed_sha256(tmp_path: Path) -> None:
 
     assert proc.returncode == 2
     assert "not a sha256" in proc.stderr
+
+
+def test_print_layer_ships_cups_stack_and_tmpfiles_seeds(tmp_path: Path) -> None:
+    packages = [
+        line.strip()
+        for line in (PRINT_LAYER / "packages.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert packages == ["cups", "cups-filters-driverless", "ipp-usb"]
+
+    out = tmp_path / "payload"
+    proc = _run(STAGE, "--host", "laptop", "--layer", "laptop-print-runtime", "--out", str(out))
+    assert proc.returncode == 0, proc.stderr
+    assert not (out / "etc").exists()
+    tmpfiles = (out / "usr/lib/tmpfiles.d/homelab-laptop-print.conf").read_text(encoding="utf-8")
+    declared = {
+        line.split()[1]
+        for line in tmpfiles.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    assert declared == {
+        "/etc/cups",
+        "/etc/cups/ssl",
+        "/etc/cups/ppd",
+        "/etc/ipp-usb",
+        "/var/cache/cups",
+        "/var/cache/cups/rss",
+        "/var/spool/cups",
+        "/etc/cups/cupsd.conf",
+        "/etc/cups/cups-files.conf",
+        "/etc/ipp-usb/ipp-usb.conf",
+    }
+    for duplicate in ("/var/log/cups", "/var/spool/cups/tmp", "/run/cups"):
+        assert duplicate not in declared
+    assert "C /etc/cups/cupsd.conf 0640 root lp - /usr/share/homelab/print/cupsd.conf" in tmpfiles
+    assert (
+        "C /etc/cups/cups-files.conf 0640 root lp - /usr/share/homelab/print/cups-files.conf"
+        in tmpfiles
+    )
+    assert (
+        "C /etc/ipp-usb/ipp-usb.conf 0644 root root - /usr/share/homelab/print/ipp-usb.conf"
+        in tmpfiles
+    )
+    assert "Listen /run/cups/cups.sock" in (out / "usr/share/homelab/print/cupsd.conf").read_text(
+        encoding="utf-8"
+    )
+    assert "SystemGroup sys root wheel" in (
+        out / "usr/share/homelab/print/cups-files.conf"
+    ).read_text(encoding="utf-8")
+    assert "[network]" in (out / "usr/share/homelab/print/ipp-usb.conf").read_text(encoding="utf-8")
 
 
 def test_zellij_payload_and_pin_are_removed() -> None:

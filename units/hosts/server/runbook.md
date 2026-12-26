@@ -1366,9 +1366,9 @@ sudo podman exec agent-local python3 -c \
 
 ### 5.17 The laptop's runtime layers
 
-The server has no runtime layer support. The only layers are the laptop's three
+The server has no runtime layer support. The only layers are the laptop's four
 unsigned layers (`laptop-desktop-runtime`, `laptop-session-apps`,
-`laptop-credential-apps`); their operator surface is
+`laptop-credential-apps`, `laptop-print-runtime`); their operator surface is
 `units/hosts/laptop/runbook.md` §7 and `units/hosts/laptop/README.md`.
 
 ### 5.21 Soft reboot: what it resets, and forcing a full one

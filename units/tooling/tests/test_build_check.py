@@ -284,7 +284,7 @@ def test_copy_sources_and_unit_references_fail_on_missing_targets(repo_copy: Pat
     assert "image-update.timer is not enabled" in proc.stderr
 
 
-def test_laptop_layers_must_be_exactly_three_with_bounded_payloads(repo_copy: Path) -> None:
+def test_laptop_layers_must_be_exactly_four_with_bounded_payloads(repo_copy: Path) -> None:
     layers = repo_copy / "units/hosts/laptop/state/sysext/layers"
     extra = layers / "laptop-network"
     (extra / "usr").mkdir(parents=True)

@@ -277,10 +277,10 @@ IMAGE_UPDATE_HOUR=03 /usr/libexec/image-update-window; echo $?   # 0
 
 ## 7. The compositor's extension
 
-The runtime plane is three unsigned system-extension layers (`laptop-desktop-runtime`,
-`laptop-session-apps`, `laptop-credential-apps`); the image keeps the login
-contract (greetd, `start-session`), boot/network/firmware boundary and updater
-units. No signing or verity policy is staged; checksum/digest verification,
+The runtime plane is four unsigned system-extension layers (`laptop-desktop-runtime`,
+`laptop-session-apps`, `laptop-credential-apps`, `laptop-print-runtime`); the
+image keeps the login contract (greetd, `start-session`),
+boot/network/firmware boundary and updater units. No signing or verity policy is staged; checksum/digest verification,
 extension-release metadata, payload boundary, SELinux labels and `ldd` closure
 checks remain.
 
@@ -291,6 +291,7 @@ systemd-sysext status
 #   laptop-desktop-runtime  /var/lib/extensions/laptop-desktop-runtime.sysext.raw
 #   laptop-session-apps     /var/lib/extensions/laptop-session-apps.sysext.raw
 #   laptop-credential-apps  /var/lib/extensions/laptop-credential-apps.sysext.raw
+#   laptop-print-runtime    /var/lib/extensions/laptop-print-runtime.sysext.raw
 #   merged tree carries /usr/bin/start-umbriel (required layer capability)
 rpm -qa | grep -E 'umbriel|portal-umbriel|ghostty|luciole|adw-gtk3-theme|noctalia'
 #   none is an RPM install: they live in the DDIs
@@ -316,12 +317,35 @@ sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=block
 ```
 
+### Printing
+
+`laptop-print-runtime` ships CUPS, the driverless IPP backends and
+IPP-over-USB. RPM scriptlets do not run and a sysext payload cannot carry
+`/etc`, so the updater's tmpfiles pass creates the runtime directories and
+copies the stock Fedora `cupsd.conf`, `cups-files.conf` and `ipp-usb.conf` into
+`/etc/cups` and `/etc/ipp-usb` only when absent. The printer queue is
+machine-local admin state in `/etc/cups/printers.conf` and `/etc/cups/ppd/`,
+not part of the layer; add it once with the driverless profile:
+
+```sh
+systemd-sysext status      # laptop-print-runtime merged
+lpstat -p -d               # queue present, idle and default
+sudo lpadmin -p Brother_MFC-J870DW -E \
+  -v ipp://BRW54353067EB7B.local/ipp/print -m everywhere \
+  -D "Brother MFC-J870DW"
+sudo lpadmin -d Brother_MFC-J870DW
+```
+
+Removing packages that owned `/etc/cups` can drop the queue: back up
+`/etc/cups/printers.conf` and `/etc/cups/ppd/` first, or rerun the two
+`lpadmin` commands.
+
 ### The boot fetched it, or the boot gave a shell
 
 `sysext-first-boot.service` is conditioned on missing `/usr/bin/pipewire`
 (the desktop-runtime closure, which a legacy single-layer extension never
 supplies); it runs `/usr/libexec/sysext-update --first-boot` before greetd,
-bounded to five minutes, fetching and probing all three required layer
+bounded to five minutes, fetching and probing all four required layer
 capabilities. If the fetch cannot finish, `start-session` falls back to a login
 shell as `smores` and the 04:00 timer retries.
 
@@ -332,7 +356,7 @@ image before that migration ran:
 
 ```sh
 sudo systemctl start sysext-update.service
-ls /var/lib/extensions   # three named layers, no laptop.sysext.raw
+ls /var/lib/extensions   # four named layers, no laptop.sysext.raw
 sudo systemctl restart greetd   # or log out and in from a TTY
 ```
 
@@ -357,9 +381,9 @@ sudo systemd-sysext refresh
 sudo systemctl restart greetd     # or log out and in
 ```
 
-The same works for `laptop-session-apps` and `laptop-credential-apps`. A layer
-with only one image installed has no `.prev`; delete it so the next
-first-boot/timer fetches a current one:
+The same works for `laptop-session-apps`, `laptop-credential-apps` and
+`laptop-print-runtime`. A layer with only one image installed has no `.prev`;
+delete it so the next first-boot/timer fetches a current one:
 
 ```sh
 sudo rm /var/lib/extensions/laptop-desktop-runtime.sysext.raw
@@ -389,7 +413,7 @@ bootc status                      # booted image names laptop:latest
 ```
 
 In the session verify: one power-on prompt (LUKS), session/compositor starts
-with all three layers merged, Ghostty terminal, keyring provisioned empty,
+with all four layers merged, Ghostty terminal, keyring provisioned empty,
 WiFi/Bluetooth/audio/video decode/brightness, fingerprint enrolment, sudo gate,
 suspend/resume, external display EDID, Flatpak apps, screen share, polkit prompt,
 lock/idle, Tailscale join and firmware updates. Provision the empty login keyring

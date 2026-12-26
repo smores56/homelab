@@ -41,6 +41,7 @@ EXPECTED_LAPTOP_LAYERS = (
     "laptop-desktop-runtime",
     "laptop-session-apps",
     "laptop-credential-apps",
+    "laptop-print-runtime",
 )
 PUBLISH_TOOLING = frozenset(
     {

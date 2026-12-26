@@ -19,6 +19,7 @@ LAYERS = (
     "laptop-desktop-runtime",
     "laptop-session-apps",
     "laptop-credential-apps",
+    "laptop-print-runtime",
 )
 
 RECIPE_SCRIPTS = (
@@ -66,7 +67,7 @@ def test_default_layers_have_no_extra_tailscale_payload() -> None:
     )
 
 
-def test_static_layer_config_matches_three_layers_and_extension_metadata() -> None:
+def test_static_layer_config_matches_four_layers_and_extension_metadata() -> None:
     config = tomllib.loads(_text(SYSEXT / "layers.toml"))
     assert config["host"] == "laptop"
     names = [entry["name"] for entry in config["layers"]]
@@ -80,15 +81,25 @@ def test_static_layer_config_matches_three_layers_and_extension_metadata() -> No
         assert entry["extension_release"] == f"extension-release.{name}"
     assert names.index("laptop-desktop-runtime") < names.index("laptop-session-apps")
     assert names.index("laptop-desktop-runtime") < names.index("laptop-credential-apps")
+    assert names.index("laptop-desktop-runtime") < names.index("laptop-print-runtime")
     assert by_name["laptop-desktop-runtime"]["closure"] is True
     assert by_name["laptop-desktop-runtime"]["sysusers"] is True
     assert by_name["laptop-desktop-runtime"]["tmpfiles"] is True
     assert by_name["laptop-desktop-runtime"]["udev_reload"] is True
     assert by_name["laptop-session-apps"]["requires"] == ["laptop-desktop-runtime"]
     assert by_name["laptop-credential-apps"]["requires"] == ["laptop-desktop-runtime"]
+    assert by_name["laptop-print-runtime"]["requires"] == ["laptop-desktop-runtime"]
+    assert by_name["laptop-print-runtime"]["capability"] == "/usr/bin/cupsd"
+    assert by_name["laptop-print-runtime"]["enable_units"] == [
+        "sockets.target:cups.socket",
+        "multi-user.target:cups.path",
+    ]
+    assert by_name["laptop-print-runtime"]["reload_or_restart_units"] == ["cups.service"]
+    assert by_name["laptop-print-runtime"]["tmpfiles"] is True
+    assert by_name["laptop-print-runtime"]["udev_reload"] is True
 
 
-def test_laptop_image_keeps_three_unsigned_static_support_contracts() -> None:
+def test_laptop_image_keeps_four_unsigned_static_support_contracts() -> None:
     text = _text(CONTAINERFILE)
     assert (
         "COPY units/hosts/laptop/state/sysext/layers.toml /usr/share/homelab/sysext/layers.toml"

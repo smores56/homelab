@@ -1,0 +1,9 @@
+# Authored printing files. An RPM payload cannot carry /etc, so the stock
+# Fedora cupsd.conf, cups-files.conf and ipp-usb.conf ride
+# /usr/share/homelab/print and the tmpfiles C rows copy them into /etc on
+# first use. The package's own /usr/lib/tmpfiles.d/cups.conf and cups-lp.conf
+# arrive with the extracted RPM payload.
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/lib/tmpfiles.d/homelab-laptop-print.conf	/usr/lib/tmpfiles.d/homelab-laptop-print.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cups-files.conf	/usr/share/homelab/print/cups-files.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cupsd.conf	/usr/share/homelab/print/cupsd.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/ipp-usb.conf	/usr/share/homelab/print/ipp-usb.conf
