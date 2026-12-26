@@ -106,7 +106,7 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
   refuses to fetch and merges existing layers. Both paths retire a stale
   host-prefixed legacy `<host>.sysext.raw` and `.prev` that is no longer a
   configured layer.
-- `extension-release.<host>-<layer>` carries exact `ID=ucore`,
+- `extension-release.<host>-<layer>` carries exact `ID=fedora`,
   `VERSION_ID=45` and architecture strings; a Fedora release change leaves old
   layers unmerged until `SYSEXT_RELEASE_IMAGE` and the base name the new release
   and the new layer publishes.

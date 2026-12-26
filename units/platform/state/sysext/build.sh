@@ -94,9 +94,9 @@ fi
 command -v mkfs.erofs >/dev/null || die 'mkfs.erofs is missing; install erofs-utils'
 
 # The only layered host is the uCore minimal laptop; its os-release ID is
-# ucore. The release image names the matching Fedora release number used as
-# VERSION_ID.
-release_id=ucore
+# fedora (VARIANT_ID is ucore, which systemd-sysext does not match on). The
+# release image names the matching Fedora release number used as VERSION_ID.
+release_id=fedora
 
 install -d "$out"
 stage=$(mktemp -d "$out/.stage.XXXXXX")
