@@ -23,6 +23,6 @@ ExecStart=/usr/bin/podman run --rm --replace --name collectors-ffsclient-history
   --tmpfs /tmp:rw,size=32m \
   --volume /var/lib/state/collectors/ffs:/state:z \
   --volume /srv/history:/history:z \
-  ghcr.io/smores56/homelab/ffsclient:latest \
+  ghcr.io/smores56/homelab/ffsclient@sha256:c97de46c7ab5ea984c1e083f2373481698b0a9b64822a077f99359298112a028 \
   list history --decoded --format json --minimized-json --sessionfile /state/session.secret -o /history/history.json
 TimeoutStartSec=300

@@ -25,7 +25,7 @@ Type=oneshot
 # The engine is the standalone tiny github-capture image, named once: the
 # capture reads it as GITHUB_CAPTURE_IMAGE and runs its tool inside it with
 # `--pull=always`, so the tag is re-resolved on every capture.
-Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/github-capture:latest
+Environment=GITHUB_CAPTURE_IMAGE=ghcr.io/smores56/homelab/github-capture@sha256:d2608accc333fe056c87b13d60ae541beac0f8cbd49c22b240554fbfa34cc9db
 ExecStart=/var/lib/materia/scripts/github-capture.sh
 # The sandbox this unit used to carry is the container's now: one `podman run`
 # with a read-only root, no capabilities, no new privileges, a host network and

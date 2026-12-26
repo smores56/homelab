@@ -111,6 +111,14 @@ routes:
   hostnames: [content-signature-2.cdn.mozilla.net]
   backends:
   - host: content-signature-2.cdn.mozilla.net:443
+- gateways: [egress]
+  hostnames: [opencode.ai]
+  backends:
+  - host: opencode.ai:443
+- gateways: [egress]
+  hostnames: [models.opencode.ai]
+  backends:
+  - host: models.opencode.ai:443
 - gateways: [github]
   matches:
   - path:
