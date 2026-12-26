@@ -57,10 +57,11 @@ The runtime plane is four unsigned system-extension layers:
 - `laptop-credential-apps`: native 1Password and Zen `/opt` trees, launchers,
   icons, policies and native-messaging manifests.
 - `laptop-print-runtime`: CUPS, the driverless IPP backends and IPP-over-USB
-  (`cups`, `cups-filters-driverless`, `ipp-usb`), with stock Fedora
-  `/etc/cups` and `/etc/ipp-usb` seeds copied by tmpfiles. Its Fedora library
-  closure lives in `laptop-desktop-runtime`; printer queues stay machine-local
-  in `/etc/cups`.
+  (`cups`, `cups-filters-driverless`, `ipp-usb`), wrappers for the unprefixed
+  cups-client commands, and stock Fedora `/etc/cups`, `/etc/pam.d/cups`,
+  `/etc/dbus-1/system.d/cups.conf` and `/etc/ipp-usb` seeds copied by
+  tmpfiles. Its Fedora library closure lives in `laptop-desktop-runtime`;
+  printer queues stay machine-local in `/etc/cups`.
 
 A compositor, terminal or extension payload update is the scheduled publish
 plus the next fetch and one login, with no image build or reboot. Each layer

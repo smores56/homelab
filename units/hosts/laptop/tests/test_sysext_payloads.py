@@ -525,31 +525,60 @@ def test_print_layer_ships_cups_stack_and_tmpfiles_seeds(tmp_path: Path) -> None
         "/etc/cups/ssl",
         "/etc/cups/ppd",
         "/etc/ipp-usb",
+        "/etc/ipp-usb/quirks",
         "/var/cache/cups",
         "/var/cache/cups/rss",
         "/var/spool/cups",
         "/etc/cups/cupsd.conf",
         "/etc/cups/cups-files.conf",
+        "/etc/cups/client.conf",
+        "/etc/cups/snmp.conf",
+        "/etc/pam.d/cups",
+        "/etc/dbus-1/system.d/cups.conf",
         "/etc/ipp-usb/ipp-usb.conf",
     }
     for duplicate in ("/var/log/cups", "/var/spool/cups/tmp", "/run/cups"):
         assert duplicate not in declared
-    assert "C /etc/cups/cupsd.conf 0640 root lp - /usr/share/homelab/print/cupsd.conf" in tmpfiles
-    assert (
-        "C /etc/cups/cups-files.conf 0640 root lp - /usr/share/homelab/print/cups-files.conf"
-        in tmpfiles
-    )
-    assert (
-        "C /etc/ipp-usb/ipp-usb.conf 0644 root root - /usr/share/homelab/print/ipp-usb.conf"
-        in tmpfiles
-    )
-    assert "Listen /run/cups/cups.sock" in (out / "usr/share/homelab/print/cupsd.conf").read_text(
-        encoding="utf-8"
-    )
-    assert "SystemGroup sys root wheel" in (
-        out / "usr/share/homelab/print/cups-files.conf"
-    ).read_text(encoding="utf-8")
-    assert "[network]" in (out / "usr/share/homelab/print/ipp-usb.conf").read_text(encoding="utf-8")
+    for line in (
+        "C /etc/cups/cupsd.conf 0640 root lp - /usr/share/homelab/print/cupsd.conf",
+        "C /etc/cups/cups-files.conf 0640 root lp - /usr/share/homelab/print/cups-files.conf",
+        "C /etc/cups/client.conf 0644 root lp - /usr/share/homelab/print/cups-client.conf",
+        "C /etc/cups/snmp.conf 0644 root lp - /usr/share/homelab/print/cups-snmp.conf",
+        "C /etc/pam.d/cups 0444 root root - /usr/share/homelab/print/cups-pam.conf",
+        "C /etc/dbus-1/system.d/cups.conf 0444 root root - /usr/share/homelab/print/cups-dbus.conf",
+        "C /etc/ipp-usb/ipp-usb.conf 0644 root root - /usr/share/homelab/print/ipp-usb.conf",
+    ):
+        assert line in tmpfiles
+    # Verbatim stock Fedora 45 cups/ipp-usb configuration seeds.
+    assert {
+        name: hashlib.sha256((out / "usr/share/homelab/print" / name).read_bytes()).hexdigest()
+        for name in (
+            "cupsd.conf",
+            "cups-files.conf",
+            "cups-client.conf",
+            "cups-snmp.conf",
+            "cups-pam.conf",
+            "cups-dbus.conf",
+            "ipp-usb.conf",
+        )
+    } == {
+        "cupsd.conf": "13cfbd482a5256fe19b450e82e1c47117e5868cab622616d541f74fd54386e77",
+        "cups-files.conf": "2a19de451ca441f7228684d282b5ffe9df82735b53da4207d19aeecfa6278248",
+        "cups-client.conf": "8976ceb87acf0b8de921c425707fc86e7a954aae6df8cd9d2c2ad124c0769f6e",
+        "cups-snmp.conf": "1004acf5cb62b6cbedbf75250aa8a96355bcc5a49969af2095f6ac6e64081465",
+        "cups-pam.conf": "f0a90b25245ed6a2f111cdf7c409227e4d5e60bc0323b49afac7aa050a4b5cbe",
+        "cups-dbus.conf": "dd9a94c6a96e67e0ba0777339bbb5631746c45e233b40e5a327f147ca651c122",
+        "ipp-usb.conf": "193dc121987fc07f5939392f4e1ee9394092156624f8b2bd1ada38e42c6c9fd1",
+    }
+    # cups-client's %post creates these names via alternatives; the layer ships
+    # wrappers that exec the versioned .cups binaries instead.
+    for name in ("cancel", "lp", "lpc", "lpq", "lpr", "lprm", "lpstat"):
+        wrapper = out / "usr/bin" / name
+        assert wrapper.is_file(), name
+        assert os.access(wrapper, os.X_OK), name
+        assert wrapper.read_text(encoding="utf-8").endswith(
+            f'exec /usr/bin/{name}.cups "$@"\n'
+        ), name
 
 
 def test_zellij_payload_and_pin_are_removed() -> None:

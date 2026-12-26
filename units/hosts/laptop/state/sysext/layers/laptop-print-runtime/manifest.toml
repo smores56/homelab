@@ -23,5 +23,7 @@ sysusers = false
 # remaining runtime directories and seeds /etc/cups and /etc/ipp-usb.
 tmpfiles = true
 # 71-ipp-usb.rules starts ipp-usb.service when an IPP-over-USB printer is
-# attached; the rule is only loaded after the udev reload.
+# attached; the rule is only loaded after the udev reload. The updater's
+# udevadm trigger covers only block devices, so a USB printer already attached
+# when the layer arrives needs a replug or reboot before its rule fires.
 udev_reload = true

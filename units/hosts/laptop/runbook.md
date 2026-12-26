@@ -320,25 +320,35 @@ sudo udevadm trigger --subsystem-match=block
 ### Printing
 
 `laptop-print-runtime` ships CUPS, the driverless IPP backends and
-IPP-over-USB. RPM scriptlets do not run and a sysext payload cannot carry
-`/etc`, so the updater's tmpfiles pass creates the runtime directories and
-copies the stock Fedora `cupsd.conf`, `cups-files.conf` and `ipp-usb.conf` into
-`/etc/cups` and `/etc/ipp-usb` only when absent. The printer queue is
-machine-local admin state in `/etc/cups/printers.conf` and `/etc/cups/ppd/`,
-not part of the layer; add it once with the driverless profile:
+IPP-over-USB, plus wrappers for the unprefixed `lp`, `lpstat`, `cancel` and
+queue commands that `cups-client`'s RPM postinstall would link via
+alternatives. RPM scriptlets do not run and a sysext payload cannot carry
+`/etc`, so the updater's tmpfiles pass creates the runtime directories (and
+`/etc/ipp-usb/quirks`) and copies the stock Fedora `cupsd.conf`,
+`cups-files.conf`, `client.conf`, `snmp.conf`, `/etc/pam.d/cups`,
+`/etc/dbus-1/system.d/cups.conf` and `ipp-usb.conf` into place only when
+absent. The printer queue is unmanaged machine-local admin state in
+`/etc/cups/printers.conf` and `/etc/cups/ppd/`, not part of the layer; layer
+updates never touch it. Add the queue once with the driverless profile (the
+image has no mDNS resolver, so address the printer by its current IP from the
+Network Configuration Report; give it a DHCP reservation so the address
+stays fixed):
 
 ```sh
-systemd-sysext status      # laptop-print-runtime merged
-lpstat -p -d               # queue present, idle and default
+systemd-sysext status       # laptop-print-runtime merged
+lpinfo -v | grep -i ipp     # confirm the printer is reachable
 sudo lpadmin -p Brother_MFC-J870DW -E \
-  -v ipp://BRW54353067EB7B.local/ipp/print -m everywhere \
+  -v ipp://10.0.0.102/ipp/print -m everywhere \
   -D "Brother MFC-J870DW"
 sudo lpadmin -d Brother_MFC-J870DW
+lpstat -p -d                # queue present, idle and default
 ```
 
-Removing packages that owned `/etc/cups` can drop the queue: back up
-`/etc/cups/printers.conf` and `/etc/cups/ppd/` first, or rerun the two
-`lpadmin` commands.
+A USB printer attached when the layer first merges does not get the ipp-usb
+rule's `add` event until it is replugged or the laptop reboots. To preserve
+the queue before removing `/etc/cups`, back up `printers.conf` and `ppd/`
+(for example `sudo tar -C /etc/cups -cf /var/tmp/cups-backup.tar
+printers.conf ppd`) and restore them before restarting `cups.service`.
 
 ### The boot fetched it, or the boot gave a shell
 
