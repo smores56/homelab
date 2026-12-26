@@ -516,7 +516,7 @@ def _toml_array(values: tuple[str, ...]) -> str:
 
 def write_config(host: str, layers: list[Layer], out: Path) -> None:
     lines = [
-        "# Generated at image build from the host's sysext layer manifests; do not edit.",
+        "# Generated from the host's sysext layer manifests by layer.py config; do not edit by hand.",
         f"host = {_toml_string(host)}",
     ]
     if not layers:

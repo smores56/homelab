@@ -1,4 +1,4 @@
-# Generated at image build from the host's sysext layer manifests; do not edit.
+# Generated from the host's sysext layer manifests by layer.py config; do not edit by hand.
 host = "laptop"
 
 [[layers]]

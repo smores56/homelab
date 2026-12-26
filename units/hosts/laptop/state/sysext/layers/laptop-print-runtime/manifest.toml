@@ -20,7 +20,8 @@ enable_units = [
 sysusers = false
 # The package tmpfiles file creates /run/cups, /run/cups/certs, /var/log/cups
 # and /var/spool/cups/tmp; the authored homelab-laptop-print.conf covers the
-# remaining runtime directories and seeds /etc/cups and /etc/ipp-usb.
+# remaining runtime directories and seeds the stock CUPS and ipp-usb /etc
+# files.
 tmpfiles = true
 # 71-ipp-usb.rules starts ipp-usb.service when an IPP-over-USB printer is
 # attached; the rule is only loaded after the udev reload. The updater's

@@ -332,11 +332,13 @@ absent. The printer queue is unmanaged machine-local admin state in
 updates never touch it. Add the queue once with the driverless profile (the
 image has no mDNS resolver, so address the printer by its current IP from the
 Network Configuration Report; give it a DHCP reservation so the address
-stays fixed):
+stays fixed. The stock Fedora seeds listen on localhost:631 with the web
+interface and DNS-SD browsing enabled, and ipp-usb accepts local loopback
+clients; tighten `cupsd.conf` or `ipp-usb.conf` locally if that surface is not
+wanted):
 
 ```sh
 systemd-sysext status       # laptop-print-runtime merged
-lpinfo -v | grep -i ipp     # confirm the printer is reachable
 sudo lpadmin -p Brother_MFC-J870DW -E \
   -v ipp://10.0.0.102/ipp/print -m everywhere \
   -D "Brother MFC-J870DW"
@@ -347,8 +349,9 @@ lpstat -p -d                # queue present, idle and default
 A USB printer attached when the layer first merges does not get the ipp-usb
 rule's `add` event until it is replugged or the laptop reboots. To preserve
 the queue before removing `/etc/cups`, back up `printers.conf` and `ppd/`
-(for example `sudo tar -C /etc/cups -cf /var/tmp/cups-backup.tar
-printers.conf ppd`) and restore them before restarting `cups.service`.
+(for example `sudo sh -c 'umask 077; tar -C /etc/cups -cf
+/var/tmp/cups-backup.tar printers.conf ppd'`) and restore them before
+restarting `cups.service`.
 
 ### The boot fetched it, or the boot gave a shell
 
