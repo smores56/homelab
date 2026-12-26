@@ -166,9 +166,7 @@ def _layer_rows(repo: Path) -> list[LayerRow]:
             sibling_packages=tuple(
                 other.packages_path
                 for other in rows
-                if other.host == row.host
-                and other.layer != row.layer
-                and other.packages_path
+                if other.host == row.host and other.layer != row.layer and other.packages_path
             ),
         )
         if row.closure

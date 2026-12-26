@@ -576,9 +576,9 @@ def test_print_layer_ships_cups_stack_and_tmpfiles_seeds(tmp_path: Path) -> None
         wrapper = out / "usr/bin" / name
         assert wrapper.is_file(), name
         assert os.access(wrapper, os.X_OK), name
-        assert wrapper.read_text(encoding="utf-8").endswith(
-            f'exec /usr/bin/{name}.cups "$@"\n'
-        ), name
+        assert wrapper.read_text(encoding="utf-8").endswith(f'exec /usr/bin/{name}.cups "$@"\n'), (
+            name
+        )
 
 
 def test_zellij_payload_and_pin_are_removed() -> None:
