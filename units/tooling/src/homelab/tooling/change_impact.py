@@ -172,6 +172,8 @@ class LayerManifest:
     name: str
     path: str
     sources: tuple[str, ...]
+    closure: bool
+    packages: str
     manifest_path: Path = field(compare=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
@@ -244,8 +246,10 @@ def load_layer_manifests(repo: Path) -> list[LayerManifest]:
                 )
             source_dir = (layer_dir / str(data.get("source_dir", "."))).resolve()
             payload = (source_dir / str(data.get("payload", "payload.tsv"))).resolve()
+            packages = (source_dir / str(data.get("packages", "packages.txt"))).resolve()
             try:
                 payload.relative_to(repo)
+                packages.relative_to(repo)
             except ValueError as exc:
                 raise ChangeImpactError(f"{manifest_path}: payload escapes the repository") from exc
             sources: set[str] = {manifest_path.relative_to(repo).as_posix()}
@@ -267,6 +271,8 @@ def load_layer_manifests(repo: Path) -> list[LayerManifest]:
                     name=name,
                     path=manifest_path.relative_to(repo).as_posix(),
                     sources=tuple(sorted(sources)),
+                    closure=data.get("closure") is True,
+                    packages=packages.relative_to(repo).as_posix(),
                     manifest_path=manifest_path,
                 )
             )
@@ -403,6 +409,13 @@ class PlaneCatalog:
                 continue
             layer_dir = posixpath.dirname(layer.path)
             if path.startswith(layer_dir + "/"):
+                targets.append(self._layer_target(layer))
+                continue
+            if layer.closure and path in {
+                sibling.packages
+                for sibling in self._layers
+                if sibling.host == layer.host and sibling.name != layer.name
+            }:
                 targets.append(self._layer_target(layer))
         if path.startswith("units/platform/state/sysext/"):
             for layer in self._layers:

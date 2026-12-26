@@ -90,6 +90,14 @@ def test_catalog_maps_static_tree_without_hand_lists() -> None:
             ("laptop-laptop-print-runtime.sysext",),
             "none",
         ),
+        "units/hosts/laptop/state/sysext/layers/laptop-print-runtime/packages.txt": (
+            ("sysext",),
+            (
+                "laptop-laptop-desktop-runtime.sysext",
+                "laptop-laptop-print-runtime.sysext",
+            ),
+            "none",
+        ),
         "units/platform/state/sysext/layer.py": (
             ("sysext",),
             (
@@ -316,3 +324,9 @@ def test_layer_manifests_load_names_and_sources() -> None:
     ]
     assert all(manifest.host == "laptop" for manifest in manifests)
     assert all(manifest.sources for manifest in manifests)
+    by_name = {manifest.name: manifest for manifest in manifests}
+    assert by_name["laptop-desktop-runtime"].closure is True
+    assert by_name["laptop-desktop-runtime"].packages == (
+        "units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/packages.txt"
+    )
+    assert by_name["laptop-print-runtime"].closure is False

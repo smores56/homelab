@@ -136,6 +136,24 @@ def test_changed_paths_select_only_the_affected_image_and_sysext() -> None:
     assert plan["hosts"] == []
 
 
+def test_sibling_package_table_change_rebuilds_the_closure_owner() -> None:
+    proc = run_cli(
+        [
+            "plan-publish",
+            "--path",
+            "units/hosts/laptop/state/sysext/layers/laptop-print-runtime/packages.txt",
+            *ALL_BASE,
+            "--json",
+        ]
+    )
+    assert proc.returncode == 0, proc.stderr
+    plan = json.loads(proc.stdout)
+    assert plan["sysext"] == [
+        {"host": "laptop", "layer": "laptop-desktop-runtime"},
+        {"host": "laptop", "layer": "laptop-print-runtime"},
+    ]
+
+
 def test_empty_affected_paths_produce_empty_valid_matrices() -> None:
     proc = run_cli(
         [
