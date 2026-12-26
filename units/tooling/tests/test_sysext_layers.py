@@ -619,7 +619,8 @@ def test_declared_scriptlet_effects_run_in_order_after_a_changed_merge(tmp_path:
     log = h.log_lines()
     expected = [
         "systemd-sysusers ",
-        "systemd-tmpfiles --create",
+        "systemd-tmpfiles --create --prefix=/etc --prefix=/run --prefix=/var "
+        "--prefix=/tmp --prefix=/opt",
         "udevadm control --reload",
         "udevadm trigger --action=change --subsystem-match=block",
     ]
