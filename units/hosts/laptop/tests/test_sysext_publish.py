@@ -128,7 +128,7 @@ def test_laptop_static_units_cover_unsigned_updater() -> None:
         in first
     )
     assert "ExecStartPost=/usr/bin/test -e /usr/bin/start-umbriel" in first
-    assert "ConditionPathExists=!/usr/bin/start-umbriel" in first
+    assert "ConditionPathExists=!/usr/bin/pipewire" in first
     shim = _text(UNIT / "state/scripts/sysext-update.sh")
     assert shim.splitlines()[-1] == (
         'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli sysext-update "$@"'

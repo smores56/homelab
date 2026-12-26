@@ -369,6 +369,27 @@ def _merge_now() -> bool:
     return proc.returncode == 0
 
 
+def _legacy_asset(host: str, layers: list[Layer]) -> str:
+    legacy = f"{host}.sysext.raw" if host else ""
+    if legacy and legacy not in {layer.asset for layer in layers}:
+        return legacy
+    return ""
+
+
+def _retire_legacy(host: str, layers: list[Layer], directory: Path) -> list[str]:
+    """Remove the unconfigured host-prefixed legacy extension and its rollback copy."""
+    legacy = _legacy_asset(host, layers)
+    if not legacy:
+        return []
+    retired: list[str] = []
+    for name in (legacy, f"{legacy}.prev"):
+        path = directory / name
+        if path.is_file():
+            path.unlink()
+            retired.append(name)
+    return retired
+
+
 def _capability_path(plane_root: str, capability: str) -> Path:
     return Path(f"{plane_root}{capability}")
 
@@ -628,10 +649,19 @@ def _update(
             )
 
         if not candidates:
+            try:
+                retired = _retire_legacy(host, layers, directory)
+                if retired and not _merge_now():
+                    return 1
+            except OSError as error:
+                print(f"{PROG}: {error}", file=sys.stderr)
+                return 1
+            for name in retired:
+                _say(f"retired legacy {name}")
             if first_boot:
                 required = [layer for layer in layers if layer.required]
                 if any(not _capability_present(plane_root, layer) for layer in required):
-                    if not _merge_now():
+                    if not retired and not _merge_now():
                         return 1
                     for layer in required:
                         if not _capability_present(plane_root, layer):
@@ -688,16 +718,13 @@ def _update(
         # A single-layer host migrating to named layers may still carry the old
         # host-prefixed asset. systemd-sysext would merge both, so retire a live
         # legacy copy that is no longer a configured layer before refreshing.
-        configured_assets = {layer.asset for layer in layers}
-        legacy_name = f"{host}.sysext.raw" if host else ""
-        if legacy_name and legacy_name not in configured_assets:
-            legacy = directory / legacy_name
-            if legacy.is_file():
-                try:
-                    legacy.unlink()
-                except OSError as error:
-                    print(f"{PROG}: {error}", file=sys.stderr)
-                    return 1
+        try:
+            retired = _retire_legacy(host, layers, directory)
+        except OSError as error:
+            print(f"{PROG}: {error}", file=sys.stderr)
+            return 1
+        for name in retired:
+            _say(f"retired legacy {name}")
 
         if not _merge_now():
             return 1
@@ -768,10 +795,17 @@ def _update(
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _boot(layers: list[Layer], directory: Path, plane_root: str) -> int:
+def _boot(host: str, layers: list[Layer], directory: Path, plane_root: str) -> int:
+    try:
+        retired = _retire_legacy(host, layers, directory)
+    except OSError as error:
+        print(f"{PROG}: {error}", file=sys.stderr)
+        return 1
     installed_layers = [layer for layer in layers if (directory / layer.asset).is_file()]
     if not _merge_now():
         return 1
+    for name in retired:
+        _say(f"boot: retired legacy {name}")
     for layer in installed_layers:
         if not _probe_layer(plane_root, layer, ""):
             return 1
@@ -814,7 +848,7 @@ def _main(argv: list[str]) -> int:
     if not _shadow_check(layers):
         return 1
     if boot:
-        return _boot(layers, directory, plane_root)
+        return _boot(host, layers, directory, plane_root)
     if first_boot:
         required = [layer for layer in layers if layer.required]
         if all(_capability_present(plane_root, layer) for layer in required):

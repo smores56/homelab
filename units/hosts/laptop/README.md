@@ -92,16 +92,20 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
 
 ### Acquisition, apply and recovery
 
-- `sysext-first-boot.service` is conditioned on missing `/usr/bin/start-umbriel`,
-  fetches all three required layers under a five-minute bound, probes their
-  capabilities, and orders greetd behind it. If the fetch fails, `start-session`
-  falls back to `/bin/sh -l` and the 04:00 timer retries. No baseline copy ships.
+- `sysext-first-boot.service` is conditioned on missing `/usr/bin/pipewire`
+  (the desktop-runtime closure, so a legacy single-layer extension supplying
+  `/usr/bin/start-umbriel` cannot mask the missing layer), fetches all three
+  required layers under a five-minute bound, probes their capabilities, and
+  orders greetd behind it. If the fetch fails, `start-session` falls back to
+  `/bin/sh -l` and the 04:00 timer retries. No baseline copy ships.
 - `sysext-update.timer` runs `homelab.boot_helper.cli sysext-update` on the
   host's `SYSEXT_ONCALENDAR`; it compares release streams and sha256, keeps
   unchanged layers, verifies extension metadata, installs atomically beside
   `.prev`, refreshes `systemd-sysext`, and probes changed layers. A probe
   failure restores only that layer's `.prev`. `sysext-boot.service --boot`
-  refuses to fetch and merges existing layers.
+  refuses to fetch and merges existing layers. Both paths retire a stale
+  host-prefixed legacy `<host>.sysext.raw` and `.prev` that is no longer a
+  configured layer.
 - `extension-release.<host>-<layer>` carries exact `ID=ucore`,
   `VERSION_ID=45` and architecture strings; a Fedora release change leaves old
   layers unmerged until `SYSEXT_RELEASE_IMAGE` and the base name the new release
