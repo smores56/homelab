@@ -31,6 +31,9 @@ METADATA_KEYS = (
     "EXTENSION_RESTART_UNITS",
     "EXTENSION_RELOAD_OR_RESTART_UNITS",
 )
+# Base tmpfiles ships root.conf's `z / 555`; composefs / is read-only and the
+# chmod fails the whole pass. Apply only prefixes the layer payloads own.
+TMPFILES_PREFIXES = ("/etc", "/run", "/var", "/tmp", "/opt")
 
 
 @dataclass(frozen=True)
@@ -471,7 +474,9 @@ def _apply_layer_scriptlets(layers: list[Layer]) -> bool:
             _warn("sysext scriptlet: systemd-sysusers failed")
             return False
     if any(layer.tmpfiles for layer in layers):
-        proc = run(["systemd-tmpfiles", "--create"], capture=True)
+        cmd = ["systemd-tmpfiles", "--create"]
+        cmd.extend(f"--prefix={prefix}" for prefix in TMPFILES_PREFIXES)
+        proc = run(cmd, capture=True)
         if proc.returncode != 0:
             _warn("sysext scriptlet: systemd-tmpfiles --create failed")
             return False

@@ -74,7 +74,8 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
   `zen-payload.sh`) are staged before them. Payloads carry files and binaries
   only; unit lifecycle comes from manifest metadata (`enable_units`,
   `enable_user_units`). Scriptlet effects (`sysusers`, `tmpfiles`, `udev_reload`)
-  run after a changed merge.
+  run after a changed merge; the tmpfiles pass selects only writable prefixes so
+  the base image's read-only-root `root.conf` rule never fails it.
 - `label.sh` labels every shipped inode under `/usr` and optional `/opt` from
   the target policy between staging and packing.
 - `build.sh --host laptop --layer <layer> --source <tree> --out <dir>
