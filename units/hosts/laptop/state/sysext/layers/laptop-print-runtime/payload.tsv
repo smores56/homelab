@@ -1,0 +1,20 @@
+# Authored printing files. An RPM payload cannot carry /etc, so the stock
+# Fedora cupsd.conf, cups-files.conf, client.conf, snmp.conf, pam.d/cups and
+# dbus-1/system.d/cups.conf ride /usr/share/homelab/print and the tmpfiles C
+# rows copy them into /etc on first use. The package's own /usr/lib/tmpfiles.d
+# files arrive with the extracted RPM payload.
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/bin/cancel	/usr/bin/cancel
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/bin/lp	/usr/bin/lp
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/bin/lpc	/usr/bin/lpc
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/bin/lpq	/usr/bin/lpq
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/bin/lpr	/usr/bin/lpr
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/bin/lprm	/usr/bin/lprm
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/bin/lpstat	/usr/bin/lpstat
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/lib/tmpfiles.d/homelab-laptop-print.conf	/usr/lib/tmpfiles.d/homelab-laptop-print.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cups-client.conf	/usr/share/homelab/print/cups-client.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cups-dbus.conf	/usr/share/homelab/print/cups-dbus.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cups-files.conf	/usr/share/homelab/print/cups-files.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cups-pam.conf	/usr/share/homelab/print/cups-pam.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cups-snmp.conf	/usr/share/homelab/print/cups-snmp.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cupsd.conf	/usr/share/homelab/print/cupsd.conf
+units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/ipp-usb.conf	/usr/share/homelab/print/ipp-usb.conf

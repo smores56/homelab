@@ -2,7 +2,7 @@
 
 The bootc image for `smorespro`: `ghcr.io/ublue-os/ucore-minimal:stable` plus
 the laptop login, network/firmware boundary, PAM/polkit/FIDO2 contract and
-three unsigned runtime system-extension layers. Built and published to
+four unsigned runtime system-extension layers. Built and published to
 `ghcr.io/smores56/homelab/laptop` by the shared publish workflow.
 
 ## Contract
@@ -10,11 +10,11 @@ three unsigned runtime system-extension layers. Built and published to
 | File | Owns |
 | --- | --- |
 | `state/pins.env` | external references this image owns: `BASE_IMAGE` (`ghcr.io/ublue-os/ucore-minimal:stable`) and `FEDORA_VERSION=45`; shared tool pins live in `units/platform/state/pins.env`. Layer pins are `state/sysext/layers/laptop-credential-apps/1password.env` and `zen.env`. User tools and desktop Flatpaks are declared in the dotfiles mise profiles |
-| `image/Containerfile` | committed static Containerfile deriving from upstream `ucore-minimal:stable`; keeps boot/login/network/firmware contract, Flatpak client with masked system helper, config copy, unit enables, `bootc container lint` and a discarded `validate` stage running `homelab-tooling build-check laptop`. The desktop/session runtime stack lives in the three unsigned sysext layers, not the image. A `python-runtime` stage builds the tiny `homelab-boot-helper` venv inline from pinned uv and Debian |
+| `image/Containerfile` | committed static Containerfile deriving from upstream `ucore-minimal:stable`; keeps boot/login/network/firmware contract, Flatpak client with masked system helper, config copy, unit enables, `bootc container lint` and a discarded `validate` stage running `homelab-tooling build-check laptop`. The desktop/session runtime stack lives in the four unsigned sysext layers, not the image. A `python-runtime` stage builds the tiny `homelab-boot-helper` venv inline from pinned uv and Debian |
 | `state/rootfs/` | files copied into `/`: greetd autologin, portal override, root sshd drop-in and public/tailnet firewalld zones for the Warpgate target, the `login`, `sudo` and `polkit-1` PAM stacks, shared FIDO2 mapping, 1Password sysusers/policy/browser allowlist, boot tmpfiles, kernel args, Tang/FIDO2/passphrase LUKS candidate config, `image-update-window` guard and thin POSIX shims |
 | `state/systemd/` | image-owned units: `materia-update.service`/`.timer`, `tailscale-operator.service`, `firewall-zones.service`, `sysext-boot.service`, `sysext-first-boot.service`, `sysext-update.service`/`.timer`, `image-update.service`/`.timer` |
 | `state/luks/` | candidate unlock contract: Tang over home Wi-Fi first (short timeout), then YubiKey FIDO2 PIN+touch, then offline recovery passphrase; no TPM2. Live proof is pending `task:proof-tang-wifi-initramfs`; FIDO2 plus passphrase is the documented fallback |
-| `state/sysext/` | three unsigned layers: `layers/laptop-desktop-runtime`, `layers/laptop-session-apps`, `layers/laptop-credential-apps`, each with `manifest.toml`, `payload.tsv`, `packages.txt` and pins/authored files, plus `layers.toml`; shared recipes live in `units/platform/state/sysext/` |
+| `state/sysext/` | four unsigned layers: `layers/laptop-desktop-runtime`, `layers/laptop-session-apps`, `layers/laptop-credential-apps`, `layers/laptop-print-runtime`, each with `manifest.toml`, `payload.tsv`, `packages.txt` and pins/authored files, plus `layers.toml`; shared recipes live in `units/platform/state/sysext/` |
 | `src/homelab/laptop/` | runtime modules `dp_edid_reprobe.py`, `firewall_zones.py` and `session.py` |
 | `tests/` | pytest suites over layers, update/window policy, image boundary, PAM/FIDO2/fingerprint, LUKS candidate, runtime modules and shell shims |
 | `runbook.md` | operator steps: unlock and recovery, FIDO2 mapping, sudo gate, Tailnet widget operator grant, Syncthing/Stremio, night-window updates, layer rollback, 1Password/Zen, Flatpak verification, rebuild/publish, Warpgate target (§12) and Materia host health/drift (§13) |
@@ -44,18 +44,24 @@ three unsigned runtime system-extension layers. Built and published to
 
 ## Runtime layers
 
-The runtime plane is three unsigned system-extension layers:
+The runtime plane is four unsigned system-extension layers:
 
 - `laptop-desktop-runtime`: non-login desktop/session runtime stack and shared
   Fedora closure (PipeWire/WirePlumber/ALSA, mesa/VA-API, fonts, portals,
   GTK/NSS/at-spi/gdk-pixbuf/libdrm, keyring/libsecret, power/thermald/upower/
   libinput, speech-dispatcher, xdg-user-dirs/utils, gvfs/udisks2, xwayland,
   Noctalia/session libraries, the loop-hide udev rule and tmpfiles). It is the
-  closure owner.
+  closure owner of the other package-bearing layers.
 - `laptop-session-apps`: Umbriel, `xdg-desktop-portal-umbriel`, fallback
   config, Noctalia, Luciole, `adw-gtk3-theme` and Ghostty.
 - `laptop-credential-apps`: native 1Password and Zen `/opt` trees, launchers,
   icons, policies and native-messaging manifests.
+- `laptop-print-runtime`: CUPS, the driverless IPP backends and IPP-over-USB
+  (`cups`, `cups-filters-driverless`, `ipp-usb`), wrappers for the unprefixed
+  cups-client commands, and stock Fedora `/etc/cups`, `/etc/pam.d/cups`,
+  `/etc/dbus-1/system.d/cups.conf` and `/etc/ipp-usb` seeds copied by
+  tmpfiles. Its Fedora library closure lives in `laptop-desktop-runtime`;
+  printer queues stay machine-local in `/etc/cups`.
 
 A compositor, terminal or extension payload update is the scheduled publish
 plus the next fetch and one login, with no image build or reboot. Each layer
@@ -94,7 +100,7 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
 
 - `sysext-first-boot.service` is conditioned on missing `/usr/bin/pipewire`
   (the desktop-runtime closure, so a legacy single-layer extension supplying
-  `/usr/bin/start-umbriel` cannot mask the missing layer), fetches all three
+  `/usr/bin/start-umbriel` cannot mask the missing layer), fetches all four
   required layers under a five-minute bound, probes their capabilities, and
   orders greetd behind it. If the fetch fails, `start-session` falls back to
   `/bin/sh -l` and the 04:00 timer retries. No baseline copy ships.

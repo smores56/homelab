@@ -85,11 +85,25 @@ def test_catalog_maps_static_tree_without_hand_lists() -> None:
             ("laptop-laptop-desktop-runtime.sysext",),
             "none",
         ),
+        "units/hosts/laptop/state/sysext/layers/laptop-print-runtime/usr/share/homelab/print/cupsd.conf": (
+            ("sysext",),
+            ("laptop-laptop-print-runtime.sysext",),
+            "none",
+        ),
+        "units/hosts/laptop/state/sysext/layers/laptop-print-runtime/packages.txt": (
+            ("sysext",),
+            (
+                "laptop-laptop-desktop-runtime.sysext",
+                "laptop-laptop-print-runtime.sysext",
+            ),
+            "none",
+        ),
         "units/platform/state/sysext/layer.py": (
             ("sysext",),
             (
                 "laptop-laptop-credential-apps.sysext",
                 "laptop-laptop-desktop-runtime.sysext",
+                "laptop-laptop-print-runtime.sysext",
                 "laptop-laptop-session-apps.sysext",
             ),
             "none",
@@ -305,7 +319,14 @@ def test_layer_manifests_load_names_and_sources() -> None:
     assert sorted(manifest.name for manifest in manifests) == [
         "laptop-credential-apps",
         "laptop-desktop-runtime",
+        "laptop-print-runtime",
         "laptop-session-apps",
     ]
     assert all(manifest.host == "laptop" for manifest in manifests)
     assert all(manifest.sources for manifest in manifests)
+    by_name = {manifest.name: manifest for manifest in manifests}
+    assert by_name["laptop-desktop-runtime"].closure is True
+    assert by_name["laptop-desktop-runtime"].packages == (
+        "units/hosts/laptop/state/sysext/layers/laptop-desktop-runtime/packages.txt"
+    )
+    assert by_name["laptop-print-runtime"].closure is False

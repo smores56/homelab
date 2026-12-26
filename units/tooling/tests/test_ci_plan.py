@@ -76,9 +76,10 @@ def test_publish_plan_orders_base_before_derived_and_carries_inputs() -> None:
     assert plan["sysext"] == [
         {"host": "laptop", "layer": "laptop-credential-apps"},
         {"host": "laptop", "layer": "laptop-desktop-runtime"},
+        {"host": "laptop", "layer": "laptop-print-runtime"},
         {"host": "laptop", "layer": "laptop-session-apps"},
     ]
-    assert plan["counts"] == {"base": 3, "derived": 0, "sysext": 3, "hosts": 3}
+    assert plan["counts"] == {"base": 3, "derived": 0, "sysext": 4, "hosts": 3}
 
 
 def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
@@ -99,7 +100,7 @@ def test_publish_contract_change_rebuilds_hosts_and_app_images() -> None:
             ["plan-publish", "--path", ".github/workflows/publish.yml", *ALL_BASE, "--json"]
         ).stdout
     )
-    assert app["counts"] == {"base": 3, "derived": 0, "sysext": 3, "hosts": 3}
+    assert app["counts"] == {"base": 3, "derived": 0, "sysext": 4, "hosts": 3}
 
 
 def test_changed_paths_select_only_the_affected_image_and_sysext() -> None:
@@ -135,6 +136,24 @@ def test_changed_paths_select_only_the_affected_image_and_sysext() -> None:
     assert plan["hosts"] == []
 
 
+def test_sibling_package_table_change_rebuilds_the_closure_owner() -> None:
+    proc = run_cli(
+        [
+            "plan-publish",
+            "--path",
+            "units/hosts/laptop/state/sysext/layers/laptop-print-runtime/packages.txt",
+            *ALL_BASE,
+            "--json",
+        ]
+    )
+    assert proc.returncode == 0, proc.stderr
+    plan = json.loads(proc.stdout)
+    assert plan["sysext"] == [
+        {"host": "laptop", "layer": "laptop-desktop-runtime"},
+        {"host": "laptop", "layer": "laptop-print-runtime"},
+    ]
+
+
 def test_empty_affected_paths_produce_empty_valid_matrices() -> None:
     proc = run_cli(
         [
@@ -158,11 +177,12 @@ def test_schedule_plans_only_sysext_layers() -> None:
     assert outputs["base_count"] == "0"
     assert outputs["derived_count"] == "0"
     assert outputs["host_count"] == "0"
-    assert outputs["sysext_count"] == "3"
+    assert outputs["sysext_count"] == "4"
     assert json.loads(outputs["sysext_matrix"]) == {
         "include": [
             {"host": "laptop", "layer": "laptop-credential-apps"},
             {"host": "laptop", "layer": "laptop-desktop-runtime"},
+            {"host": "laptop", "layer": "laptop-print-runtime"},
             {"host": "laptop", "layer": "laptop-session-apps"},
         ]
     }
@@ -220,7 +240,7 @@ def test_first_push_without_a_predecessor_publishes_every_artifact() -> None:
     )
     assert proc.returncode == 0, proc.stderr
     plan = json.loads(proc.stdout)
-    assert plan["counts"] == {"base": 3, "derived": 0, "sysext": 3, "hosts": 3}
+    assert plan["counts"] == {"base": 3, "derived": 0, "sysext": 4, "hosts": 3}
 
 
 def test_publish_plan_refuses_bad_arguments() -> None:

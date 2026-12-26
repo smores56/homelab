@@ -11,7 +11,7 @@ no live boot has passed yet.
 2. **YubiKey FIDO2 PIN + touch**.
 3. **offline recovery passphrase**.
 
-No TPM2 token or package is configured. The three-layer desktop sysext plane
+No TPM2 token or package is configured. The four-layer desktop sysext plane
 does not participate in disk unlock.
 
 ## Live input and secret handoff

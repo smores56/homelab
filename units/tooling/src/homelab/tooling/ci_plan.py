@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -77,6 +77,9 @@ class LayerRow:
     manifest_path: str
     source_root: str
     sources: frozenset[str]
+    closure: bool = False
+    packages_path: str = ""
+    sibling_packages: tuple[str, ...] = ()
 
 
 def _die(prefix: str, message: str, code: int = 2) -> NoReturn:
@@ -150,8 +153,26 @@ def _layer_rows(repo: Path) -> list[LayerRow]:
                 manifest_path=manifest.path,
                 source_root=source_root,
                 sources=frozenset(sources),
+                closure=manifest.closure,
+                packages_path=manifest.packages,
             )
         )
+    # A closure layer's payload resolves the dependency closure of every
+    # sibling layer's package table, so a sibling packages.txt change must
+    # rebuild it too.
+    rows = [
+        replace(
+            row,
+            sibling_packages=tuple(
+                other.packages_path
+                for other in rows
+                if other.host == row.host and other.layer != row.layer and other.packages_path
+            ),
+        )
+        if row.closure
+        else row
+        for row in rows
+    ]
     host_order = {host: index for index, host in enumerate(HOSTS)}
     rows.sort(key=lambda row: (host_order.get(row.host, len(HOSTS)), row.host, row.layer))
     return rows
@@ -159,6 +180,8 @@ def _layer_rows(repo: Path) -> list[LayerRow]:
 
 def _layer_affected(row: LayerRow, path: str) -> bool:
     if path == row.manifest_path or path in row.sources:
+        return True
+    if path in row.sibling_packages:
         return True
     if row.source_root and (path == row.source_root or path.startswith(row.source_root + "/")):
         return True

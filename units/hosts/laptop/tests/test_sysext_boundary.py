@@ -216,12 +216,14 @@ def test_laptop_manifest_holds_image_boundary(tmp_path: Path) -> None:
     assert sorted(path.parent.name for path in layer_root.glob("*/manifest.toml")) == [
         "laptop-credential-apps",
         "laptop-desktop-runtime",
+        "laptop-print-runtime",
         "laptop-session-apps",
     ]
     for layer in (
         "laptop-desktop-runtime",
         "laptop-session-apps",
         "laptop-credential-apps",
+        "laptop-print-runtime",
     ):
         (layer_root / layer / "manifest.toml").read_text(encoding="utf-8")
 
@@ -238,6 +240,7 @@ def test_stager_stages_each_layer_payload(tmp_path: Path) -> None:
         "laptop-desktop-runtime": "usr/lib/udev/rules.d/90-hide-loop-volumes.rules",
         "laptop-session-apps": "usr/share/umbriel/config.toml",
         "laptop-credential-apps": "usr/share/applications/zen.desktop",
+        "laptop-print-runtime": "usr/lib/tmpfiles.d/homelab-laptop-print.conf",
     }
     for layer, relative in expected.items():
         out = tmp_path / layer

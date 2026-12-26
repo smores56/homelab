@@ -200,6 +200,7 @@ def test_current_laptop_layer_asset_and_release_match_convention(tmp_path: Path)
         "laptop-desktop-runtime",
         "laptop-session-apps",
         "laptop-credential-apps",
+        "laptop-print-runtime",
     )
     missing = run("resolve", "--repo", str(REPO), "--host", "laptop")
     assert missing.returncode == 2
@@ -241,8 +242,16 @@ def test_current_laptop_layer_asset_and_release_match_convention(tmp_path: Path)
     assert sorted(names) == sorted(layers)
     assert names.index("laptop-desktop-runtime") < names.index("laptop-session-apps")
     assert names.index("laptop-desktop-runtime") < names.index("laptop-credential-apps")
+    assert names.index("laptop-desktop-runtime") < names.index("laptop-print-runtime")
     by_name = {entry["name"]: entry for entry in doc["layers"]}
     assert by_name["laptop-desktop-runtime"]["closure"] is True
     assert by_name["laptop-desktop-runtime"]["sysusers"] is True
     assert by_name["laptop-session-apps"]["requires"] == ["laptop-desktop-runtime"]
+    assert by_name["laptop-print-runtime"]["requires"] == ["laptop-desktop-runtime"]
+    assert by_name["laptop-print-runtime"]["enable_units"] == [
+        "sockets.target:cups.socket",
+        "multi-user.target:cups.path",
+    ]
+    assert by_name["laptop-print-runtime"]["tmpfiles"] is True
+    assert by_name["laptop-print-runtime"]["udev_reload"] is True
     assert os.access(REPO / "units/platform/state/sysext/build.sh", os.X_OK)

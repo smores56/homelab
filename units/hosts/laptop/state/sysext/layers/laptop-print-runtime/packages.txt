@@ -1,0 +1,9 @@
+# Direct RPMs carried by the printing layer. Their Fedora dependency closure
+# (cups-libs, cups-filters, ghostscript, poppler, avahi and the rest) is
+# resolved into laptop-desktop-runtime, so this table lists only the packages
+# whose files belong to this layer. Weak dependencies stay out: no
+# cups-browsed, braille-printer-app or extra fonts; queues are added explicitly
+# with lpadmin and the driverless profile.
+cups
+cups-filters-driverless
+ipp-usb

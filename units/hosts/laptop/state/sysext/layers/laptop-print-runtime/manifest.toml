@@ -1,0 +1,30 @@
+# The printing runtime stack: CUPS, the driverless IPP backends and
+# IPP-over-USB. It requires laptop-desktop-runtime because that layer owns the
+# shared Fedora dependency closure (libcups, cups-filters, ghostscript,
+# avahi and the rest of the print stack's libraries).
+name = "laptop-print-runtime"
+description = "CUPS printing stack, driverless IPP backends and IPP-over-USB"
+required = true
+capability = "/usr/bin/cupsd"
+requires = ["laptop-desktop-runtime"]
+reload_manager = true
+restart_units = []
+reload_or_restart_units = ["cups.service"]
+# RPM scriptlets are not replayed by a sysext build. These links are the Fedora
+# preset effect for CUPS: cups.socket and cups.path are enabled and
+# cups.service is socket-activated; cups.service itself stays disabled.
+enable_units = [
+  "sockets.target:cups.socket",
+  "multi-user.target:cups.path",
+]
+sysusers = false
+# The package tmpfiles file creates /run/cups, /run/cups/certs, /var/log/cups
+# and /var/spool/cups/tmp; the authored homelab-laptop-print.conf covers the
+# remaining runtime directories and seeds the stock CUPS and ipp-usb /etc
+# files.
+tmpfiles = true
+# 71-ipp-usb.rules starts ipp-usb.service when an IPP-over-USB printer is
+# attached; the rule is only loaded after the udev reload. The updater's
+# udevadm trigger covers only block devices, so a USB printer already attached
+# when the layer arrives needs a replug or reboot before its rule fires.
+udev_reload = true

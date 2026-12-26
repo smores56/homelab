@@ -449,7 +449,7 @@ def _check_layers(repo: Path) -> list[str]:
         manifests = []
     laptop_manifests = [manifest for manifest in manifests if manifest.host == "laptop"]
     if sorted(manifest.name for manifest in laptop_manifests) != sorted(EXPECTED_LAPTOP_LAYERS):
-        problems.append("laptop layer manifests must match the three committed layers")
+        problems.append("laptop layer manifests must match the four committed layers")
     for manifest in laptop_manifests:
         layer_dir = repo / "units/hosts/laptop/state/sysext/layers" / manifest.name
         if not (layer_dir / "packages.txt").is_file():
@@ -490,7 +490,7 @@ def _check_layers(repo: Path) -> list[str]:
                     if isinstance(entry, dict)
                 }
                 if configured != set(EXPECTED_LAPTOP_LAYERS):
-                    problems.append("laptop layers.toml does not declare exactly the three layers")
+                    problems.append("laptop layers.toml does not declare exactly the four layers")
     for finding in layer_findings(repo):
         if finding.rule in {"layer-manifest", "layer-etc", "wrong-plane", "layer-collision"}:
             problems.append(finding.message)

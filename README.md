@@ -8,7 +8,7 @@ live in the separate user-scope dotfiles units.
 
 Bootc host images (`server`, `edge`, `laptop`) derive directly from upstream
 `ghcr.io/ublue-os/ucore-minimal:stable` and build the tiny boot-helper Python
-runtime inline from pinned upstream uv and Debian stages. The laptop adds three
+runtime inline from pinned upstream uv and Debian stages. The laptop adds four
 unsigned runtime sysext layers; server and edge have none. Tang is a fresh
 Raspberry Pi OS Lite shell bootstrap/config host with no bootc image. There is
 no custom python-base, custom agent image, image signer or unit renderer.

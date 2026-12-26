@@ -25,6 +25,7 @@ LAYERS = (
     "laptop-desktop-runtime",
     "laptop-session-apps",
     "laptop-credential-apps",
+    "laptop-print-runtime",
 )
 ASSET = f"{LAYER}.sysext.raw"
 EXTENSION_RELEASE = f"extension-release.{LAYER}"
@@ -392,6 +393,7 @@ def test_payload_inputs_digest_is_stable_and_laptop_only() -> None:
         "laptop-desktop-runtime",
         "laptop-session-apps",
         "laptop-credential-apps",
+        "laptop-print-runtime",
     )
     digests: dict[str, str] = {}
     for layer in layers:

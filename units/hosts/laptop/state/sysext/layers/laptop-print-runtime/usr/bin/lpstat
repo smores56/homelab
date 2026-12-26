@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fedora cups-client %post creates this name via alternatives; sysexts do not
+# run scriptlets, so exec the versioned binary directly.
+exec /usr/bin/lpstat.cups "$@"

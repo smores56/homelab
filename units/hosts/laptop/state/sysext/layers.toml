@@ -1,5 +1,4 @@
-# Static layer configuration for the laptop runtime updater, derived from
-# state/sysext/layers/*/manifest.toml; keep in sync with those manifests.
+# Generated from the host's sysext layer manifests by layer.py config; do not edit by hand.
 host = "laptop"
 
 [[layers]]
@@ -36,6 +35,24 @@ closure = false
 restart_units = []
 reload_or_restart_units = []
 reload_manager = false
+requires = ["laptop-desktop-runtime"]
+
+[[layers]]
+name = "laptop-print-runtime"
+asset = "laptop-print-runtime.sysext.raw"
+release = "sysext-laptop-print-runtime-latest"
+extension_release = "extension-release.laptop-print-runtime"
+required = true
+capability = "/usr/bin/cupsd"
+enable_units = ["sockets.target:cups.socket", "multi-user.target:cups.path"]
+enable_user_units = []
+sysusers = false
+tmpfiles = true
+udev_reload = true
+closure = false
+restart_units = []
+reload_or_restart_units = ["cups.service"]
+reload_manager = true
 requires = ["laptop-desktop-runtime"]
 
 [[layers]]
