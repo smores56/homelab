@@ -371,7 +371,7 @@ names the reason. `bootc rollback` is for the image, never for a layer.
 
 ### After a Fedora release upgrade
 
-Each DDI's `extension-release.<host>-<layer>` names `ID=ucore`,
+Each DDI's `extension-release.<host>-<layer>` names `ID=fedora`,
 `VERSION_ID=45` and architecture as exact strings, so old-release layers do not
 merge on a new release. The first boot of a new base reaches the shell until
 `state/pins.env` names the new release, publish builds new metadata, and the

@@ -333,7 +333,7 @@ WantedBy=multi-user.target
         check=False,
     )
     assert dumped.returncode == 0, dumped.stderr
-    assert "ID=ucore" in dumped.stdout
+    assert "ID=fedora" in dumped.stdout
     assert "VERSION_ID=45" in dumped.stdout
 
 
