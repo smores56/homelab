@@ -103,8 +103,8 @@ jobs:
           set -euo pipefail
           affected=$RUNNER_TEMP/affected.json
           mise run --affected --affected-base "$BASE" --affected-head HEAD --affected-json test >"$affected"
-          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
-            python3 -m homelab.tooling.cli plan-check \
+          PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" \
+            python3 -m homelab.control.cli plan-check \
               --changed-file "$RUNNER_TEMP/changed" \
               --affected-json "$affected" \
               --event "$EVENT" --github-output >>"$GITHUB_OUTPUT"
@@ -255,7 +255,7 @@ jobs:
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
       - name: scan every workflow and composite action for SHA pins
-        run: mise exec -- uv run --locked --all-packages homelab-tooling check-action-pins
+        run: mise exec -- uv run --locked --all-packages homelab-control check-action-pins
 
   pr-secret-boundary:
     name: PR secret boundary
@@ -273,7 +273,7 @@ jobs:
           sha256: 5f60bd854e7d8c8d48554dd4e15e10d62225755413b1e8fd3a08eebff482acdf
           cache: false
       - name: check the PR secret boundary through local workflows and actions
-        run: mise exec -- uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
+        run: mise exec -- uv run --locked --all-packages homelab-control check-pr-secret-boundary
 
   change-impact:
     name: change impact and reboot impact
@@ -296,7 +296,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --name-only "$BASE" HEAD >"$RUNNER_TEMP/changed"
-          mise exec -- uv run --locked --all-packages homelab-tooling \
+          mise exec -- uv run --locked --all-packages homelab-control \
             change-impact --paths "$RUNNER_TEMP/changed" --check --github-output
 
   guards:
@@ -317,16 +317,16 @@ jobs:
       - name: run drift, plane, notify, build and workspace guards
         run: |
           set -euo pipefail
-          mise exec -- uv run --locked --all-packages homelab-tooling check-sops-drift
-          mise exec -- uv run --locked --all-packages homelab-tooling check-plane-graph
-          mise exec -- uv run --locked --all-packages homelab-tooling check-notify
+          mise exec -- uv run --locked --all-packages homelab-control check-sops-drift
+          mise exec -- uv run --locked --all-packages homelab-control check-plane-graph
+          mise exec -- uv run --locked --all-packages homelab-control check-notify
           for host in server edge laptop tang; do
-            mise exec -- uv run --locked --all-packages homelab-tooling build-check "$host"
+            mise exec -- uv run --locked --all-packages homelab-control build-check "$host"
           done
           mise exec -- uv run --locked --all-packages pytest \
-            units/homelab/tests/test_workspace_dependencies.py \
-            units/homelab/tests/test_task_sources.py \
-            units/homelab/tests/test_scope_boundary.py
+            packages/control/tests/architecture/test_workspace_dependencies.py \
+            packages/control/tests/architecture/test_task_sources.py \
+            packages/control/tests/architecture/test_scope_boundary.py
 
   tests:
     name: tests (${{ matrix.task }})
@@ -417,7 +417,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/mise/downloads-cas
-          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-locked-${{ hashFiles('units/dotfiles/engine/state/global/*.lock', 'units/dotfiles/engine/state/mise.build.lock') }}
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-locked-${{ hashFiles('dotfiles/engine/state/global/*.lock', 'dotfiles/engine/state/mise.build.lock') }}
           restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
@@ -428,13 +428,13 @@ jobs:
       - name: link the global config and select profiles the way a machine does
         run: |
           mkdir -p "$HOME/.config"
-          ln -s "$PWD/units/dotfiles/engine/state/global" "$HOME/.config/mise"
-          printf 'env = ["desktop-linux", "personal"]\n' > units/dotfiles/engine/state/global/miserc.local.toml
+          ln -s "$PWD/dotfiles/engine/state/global" "$HOME/.config/mise"
+          printf 'env = ["desktop-linux", "personal"]\n' > dotfiles/engine/state/global/miserc.local.toml
       - name: install the locked global tools
         env:
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/units/dotfiles/engine/state
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/dotfiles/engine/state
           MISE_DISABLE_TOOLS: ${{ matrix.disable_tools }}
-        run: cd units/dotfiles/engine/state && mise install --locked
+        run: cd dotfiles/engine/state && mise install --locked
 
   user-apply-linux:
     name: user Fedora apply lane
@@ -450,7 +450,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/mise-cache
-          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-apply-${{ hashFiles('units/dotfiles/engine/state/global/*.lock', 'units/dotfiles/engine/state/mise.build.lock') }}
+          key: mise-downloads-${{ runner.os }}-${{ runner.arch }}-user-apply-${{ hashFiles('dotfiles/engine/state/global/*.lock', 'dotfiles/engine/state/mise.build.lock') }}
           restore-keys: mise-downloads-${{ runner.os }}-${{ runner.arch }}-
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
         with:
@@ -472,7 +472,7 @@ jobs:
             -v "$(command -v mise):/usr/local/bin/mise:ro" \
             -w /src fedora:43 \
             sh -euxc 'dnf install -y git >/dev/null
-                      sh units/dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
+                      sh dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
 
   tofu-plan:
     name: tofu plan
@@ -534,7 +534,7 @@ jobs:
           RESULT_TOFU_PLAN: ${{ needs.tofu-plan.result }}
         run: |
           set -euo pipefail
-          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli \
+          PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" python3 -m homelab.control.cli \
             aggregate-check \
             --plan-result "$PLAN_RESULT" \
             --plan-value "tests_count=$PLAN_TESTS_COUNT" \
