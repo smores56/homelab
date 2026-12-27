@@ -184,6 +184,14 @@ def test_check_passes_on_repository_and_reports_guards() -> None:
     assert document["reboot_impact"] == "none"
 
 
+def test_deleted_retired_layout_paths_are_classified() -> None:
+    catalog = impact.build_catalog(REPO)
+    for path in ("hosts.toml", "units/hosts/server/unit.toml"):
+        result = catalog.impact(path)
+        assert not result.unowned, result
+        assert result.planes == ("ci",), result
+
+
 def test_unowned_path_fails() -> None:
     proc = run_cli(["--path", "scratch/unknown.txt"])
     assert proc.returncode == 1

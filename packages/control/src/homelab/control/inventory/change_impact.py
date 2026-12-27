@@ -77,6 +77,8 @@ KNOWN_ROOT_FILES = frozenset(
     }
 )
 RETIRED_DOTFILES_PROFILE = re.compile(r"^dotfiles/([^/]+)(?:/|$)")
+RETIRED_LAYOUT_ROOTS = ("units/",)
+RETIRED_LAYOUT_FILES = frozenset({"hosts.toml"})
 GENERATED_DIRS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv"})
 MACHINE_TREE_REF = re.compile(
     r"hosts/(?:server|edge|laptop|tang)\b"
@@ -537,6 +539,20 @@ class PlaneCatalog:
             targets.append(Target("mise", "mise", "mise-config", ("mise-config",), "none"))
         if normalized.startswith("tofu/"):
             targets.append(Target("tofu", "tofu", "tofu", ("tofu",), "none"))
+        if (
+            not targets
+            and normalized not in self.tracked
+            and (normalized.startswith(RETIRED_LAYOUT_ROOTS) or normalized in RETIRED_LAYOUT_FILES)
+        ):
+            targets.append(
+                Target(
+                    "ci",
+                    "retired-source-layout",
+                    "retired-source-layout",
+                    ("ci",),
+                    "none",
+                )
+            )
         for pattern, target in self._app_inputs:
             if pattern == normalized or glob_match(normalized, pattern):
                 if target not in targets:
