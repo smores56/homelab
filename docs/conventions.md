@@ -125,12 +125,12 @@ trees name their source kind, and task IDs are path-based
 - `secrets/{vault.yml,index.json}`, `tofu/state/`, `docs/`.
 
 Group directories (`packages/`, `hosts/`, `images/`, `dotfiles/`) hold only
-child sources, an optional `README.md` and a cascading `mise.toml`; they have
-no manifest or source of their own. State-only profile/target directories,
-`hosts/shared`, `images/ffsclient` and `images/github-capture` are not uv
-workspace members. `hosts/<role>/host.toml` is the sole role-to-hostname
-mapping: generated native state names hosts by hostname, while source refers to
-roles.
+child sources and an optional `README.md`; they have no manifest, mise file or
+source of their own, and task configuration cascades from the root `mise.toml`.
+State-only profile/target directories, `hosts/shared`, `images/ffsclient` and
+`images/github-capture` are not uv workspace members.
+`hosts/<role>/host.toml` is the sole role-to-hostname mapping: generated
+native state names hosts by hostname, while source refers to roles.
 
 Mise config: `~/.config/mise` links to engine `state/global`; `miserc.toml`
 enables `env_conf_d`/`auto_env`, one-level `conf.d/<profile>/mise.<profile>.toml`

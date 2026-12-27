@@ -2,10 +2,9 @@
 
 The human-interactive environment for three machines, managed by mise: tools,
 dotfiles, desktop apps and the bootstrap. The engine lives under
-`dotfiles/engine/` in `homelab`; shared profile payloads live in
-`dotfiles/{common,personal}/`, and host-specific profiles live with their
-host units under `dotfiles/targets/desktop-linux/` and
-`dotfiles/{desktop-macos,work}/`. User secrets are
+`dotfiles/engine/` in `homelab`; profile payloads live under
+`dotfiles/profiles/{common,personal,work}/`, and target payloads live under
+`dotfiles/targets/{desktop-linux,desktop-macos}/`. User secrets are
 encrypted in the homelab central vault at
 `secrets/vault.yml`, not in
 `dotfiles/engine/state/`.
@@ -15,7 +14,7 @@ tree); prefix them with `dotfiles/engine/state/` from the repository root.
 
 The human-interaction-only rule holds this domain together: a script or config
 here is something a person runs or edits by hand, never something a machine
-depends on. Machine configuration is the machine units of `homelab`; they never
+depends on. Machine configuration is the machine sources of `homelab`; they never
 depend on a checkout here. The boundary is stated in
 [`docs/conventions.md`](https://github.com/smores56/homelab/blob/main/docs/conventions.md).
 
@@ -45,9 +44,9 @@ curl -fsSL https://bootstrap.sammohr.dev | sh
 mise bootstrap --only user   # sets the login shell; asks for your password
 ```
 
-The checkout is `~/Repos/github.com/smores56/homelab`; shared dotfiles profiles
-`common` and `personal` are user-scope units under `dotfiles/`, while
-host-specific profiles live inside `hosts/laptop` and `hosts/work`.
+The checkout is `~/Repos/github.com/smores56/homelab`; dotfiles profiles and
+targets live under `dotfiles/profiles/{common,personal,work}/` and
+`dotfiles/targets/{desktop-linux,desktop-macos}/`.
 The only link into the checkout is `~/.config/mise`, pointing at
 `dotfiles/engine/state/global`, so the machine config is mise's global
 config and every `mise` command works from any directory.
@@ -128,11 +127,10 @@ repositories on the Mac are plain clones in `~/Blitzy`.
 
 ## What each environment adds
 
-Everything builds on `common`; each environment only adds. Shared profiles
-(`common`, `personal`) are state-only user-scope units; host-specific profiles
-live inside the host unit that owns them (`laptop` for `desktop-linux`, `work`
-for `desktop-macos` and `work`). No two machines' private groups overlap: work
-and personal share only `common`.
+Everything builds on `common`; each environment only adds. Profiles
+(`common`, `personal`, `work`) and targets (`desktop-linux`, `desktop-macos`)
+live under `dotfiles/profiles/` and `dotfiles/targets/`. No two machines'
+private groups overlap: work and personal share only `common`.
 
 | Environment | Machines | Adds |
 | --- | --- | --- |
