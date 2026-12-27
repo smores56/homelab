@@ -442,6 +442,8 @@ jobs:
     if: needs.plan.outputs.user == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -463,7 +465,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y podman
       - name: apply into a throwaway HOME on Fedora
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          set +e
           mkdir -p "$RUNNER_TEMP/mise-cache"
           podman run --rm \
             -e HOME=/root -e TERM=dumb -e MISE_CACHE_DIR=/root/.cache/mise \
@@ -472,7 +477,21 @@ jobs:
             -v "$(command -v mise):/usr/local/bin/mise:ro" \
             -w /src fedora:43 \
             sh -euxc 'dnf install -y git >/dev/null
-                      sh dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise'
+                      sh dotfiles/engine/tests/apply-lane.sh desktop-linux,personal /usr/local/bin/mise' \
+            > "$RUNNER_TEMP/out.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            { echo "STATUS=$status"; tail -n 500 "$RUNNER_TEMP/out.log"; } > apply-debug.log
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+            git config http.extraheader "AUTHORIZATION: basic ${auth}"
+            git checkout -B ci-debug-output
+            git add -f apply-debug.log
+            git commit -q -m "ci: capture apply lane failure in check"
+            git push -f origin ci-debug-output
+          fi
+          exit $status
 
   tofu-plan:
     name: tofu plan
