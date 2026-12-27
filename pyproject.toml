@@ -1,22 +1,31 @@
 # Root of the homelab workspace. The uv workspace owns one uv.lock for every
-# package under packages/, hosts/, images/ and dotfiles/; the root itself is
-# virtual (`package = false`) and only supplies shared dev tools and pytest,
-# ruff and ty configuration. Python is pinned to 3.14 by .python-version and
-# the workspace requires >=3.14.
+# discovered source package under packages/, hosts/, images/ and dotfiles/; the
+# root itself is virtual (`package = false`) and only supplies shared dev tools
+# and pytest, ruff and ty configuration. Python is pinned to 3.14 by
+# .python-version and the workspace requires >=3.14. The generated workspace
+# sections come from `mise run workspace:sync`; `workspace sync --check` fails
+# on drift.
 [project]
 name = "homelab-workspace"
 version = "0.0.0"
 requires-python = ">=3.14"
 
+# >>> workspace sync: uv_workspace
 [tool.uv.workspace]
-members = ["packages/*", "hosts/*", "images/*", "dotfiles/*"]
-exclude = [
-  "hosts/shared",
-  "images/ffsclient",
-  "images/github-capture",
-  "dotfiles/profiles",
-  "dotfiles/targets",
+members = [
+  "dotfiles/engine",
+  "hosts/edge",
+  "hosts/laptop",
+  "hosts/server",
+  "hosts/tang",
+  "images/recovery",
+  "packages/boot",
+  "packages/control",
+  "packages/proxy",
+  "packages/sdlc",
+  "packages/testing",
 ]
+# <<< workspace sync: uv_workspace
 
 [tool.uv]
 package = false

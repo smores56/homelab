@@ -146,27 +146,37 @@ with no dotfiles bootstrap target).
 
 ## Workspace and guards
 
-The root uv workspace declares `members = ["packages/*", "hosts/*", "images/*",
-"dotfiles/*"]`, excluding `hosts/shared`, `images/ffsclient`,
-`images/github-capture`, `dotfiles/profiles` and `dotfiles/targets`; root
-`mise.toml` mirrors the globs in `[monorepo] config_roots` (`packages/*`,
-`images/*`, `hosts/*`, `dotfiles/*`). Adding a workspace source means adding it
-to the workspace members, config roots and the workspace `exclude` list when it
-is not a member.
+The workspace is one generated projection of source metadata in
+`homelab.control.inventory.workspace`: every source directory with a
+`pyproject.toml` (or a hand `mise.toml`) under `packages/`, `hosts/`,
+`images/` and `dotfiles/` is discovered. Each package's `pyproject.toml` owns
+its distribution, dependency declarations and optional
+`[tool.homelab.workspace] test_inputs = [...]`; `workspace sync` writes its
+generated `[tool.uv.sources]` block, the source `mise.toml` extras file, the
+root uv workspace members, the root mise config roots/test inputs and the
+`workspace.toml` index with per-image build-context source lists. Adding or
+moving a source means running `mise run workspace:sync` (the model writes the
+generated files and refreshes `uv.lock`) and committing the result;
+`homelab-control workspace sync --check` fails `mise run guards` and CI on
+drift. Do not hand-edit generated blocks (`# >>> workspace sync: ...`) or
+source `mise.toml` files.
 
 Root test task defaults own every canonical source: local source slots (`src/**`,
 `tests/**`, `state/**`, `image/**`, `boot/**`, `layers/**`, `host.toml`,
 `pyproject.toml`, `mise.toml`), root `uv.lock` and `pyproject.toml` through the
-root `workspace` input group, the root and group test configs through
+`workspace` input group, the root and shared task configs through
 `test_config`, upstream `^glob` patterns, and the final `!@gitignore`
-exclusion. Group `mise.toml` files (`packages/`, `images/`, `hosts/`,
-`dotfiles/`) cascade one include of `hosts/shared/mise-tasks.toml`, whose
-shared `[test]` table is the only source test task definition. Source `mise.toml`
-files are empty config-root markers or contain only
-`[task_config.input_groups] extras = [...]`; they never define tasks, sources,
-or exclusions. Scope filtering parses path-based `//<source>:task` IDs
-(`//hosts/server:test`), selects exact source roots and fails closed for unknown
-tasks. Guards:
+exclusion. Root `mise.toml` cascades the single include of
+`hosts/shared/mise-tasks.toml`, whose shared `[test]` table is the only source
+test task definition (the root copy is hidden). Source `mise.toml` files are
+generated minimal `[task_config.input_groups] extras = [...]` files; they never
+define tasks, sources, or exclusions. All workspace packages share one
+`uv sync --all-packages` test environment, so packages do not declare
+`homelab-testing` as a per-unit dev dependency; production `src/` imports must
+match `project.dependencies`, test imports may use dependency groups, and the
+`homelab.control` layers keep their one-way graph. Scope filtering parses
+path-based `//<source>:task` IDs (`//hosts/server:test`), selects exact source
+roots and fails closed for unknown tasks. Guards:
 `packages/control/tests/architecture/test_units_manifest.py`,
 `test_workspace_dependencies.py`, `test_task_sources.py` and
 `test_scope_boundary.py`, plus the real-risk CLI checks in

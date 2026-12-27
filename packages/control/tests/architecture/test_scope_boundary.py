@@ -101,15 +101,19 @@ def test_user_engine_does_not_import_machine_packages(repo_root: Path) -> None:
 
 
 def test_machine_pyprojects_do_not_depend_on_dotfiles(repo_root: Path) -> None:
+    import tomllib
+
     for top in ("packages", "hosts", "images"):
         root = repo_root / top
-        paths = sorted(root.glob("*/pyproject.toml"))
-        if top == "packages":
-            paths = sorted(root.glob("*/pyproject.toml"))
-        for path in paths:
-            text = _text(path)
-            assert "homelab-dotfiles" not in text, path
-            assert "dotfiles/" not in text, path
+        for path in sorted(root.glob("*/pyproject.toml")):
+            manifest = tomllib.loads(_text(path))
+            project = manifest.get("project", {})
+            dependency_text = repr(project.get("dependencies", [])) + repr(
+                manifest.get("dependency-groups", {})
+            )
+            assert "homelab-dotfiles" not in dependency_text, path
+            assert "dotfiles/" not in dependency_text, path
+            assert "homelab-dotfiles" not in _text(path), path
 
 
 def test_non_check_workflows_do_not_read_user_profiles(repo_root: Path) -> None:

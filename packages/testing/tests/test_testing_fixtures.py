@@ -16,15 +16,17 @@ def test_workspace_pyproject_fixture_loads_the_root_manifest(
 ) -> None:
     workspace = workspace_pyproject["tool"]["uv"]["workspace"]
     assert workspace["members"] == [
-        "packages/*",
-        "hosts/*",
-        "images/*",
-        "dotfiles/*",
+        "dotfiles/engine",
+        "hosts/edge",
+        "hosts/laptop",
+        "hosts/server",
+        "hosts/tang",
+        "images/recovery",
+        "packages/boot",
+        "packages/control",
+        "packages/proxy",
+        "packages/sdlc",
+        "packages/testing",
     ]
-    assert {
-        "hosts/shared",
-        "dotfiles/profiles",
-        "dotfiles/targets",
-    } <= set(workspace["exclude"])
-    assert {"images/ffsclient", "images/github-capture"} <= set(workspace["exclude"])
+    assert "exclude" not in workspace
     assert workspace_pyproject["project"]["requires-python"] == ">=3.14"

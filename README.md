@@ -38,6 +38,7 @@ can read a secret. Agent working rules are in [`AGENTS.md`](AGENTS.md).
 
 ```sh
 mise install --locked --monorepo   # pinned Python, uv and lint tools
+mise run workspace:sync            # regenerate workspace views after a source change
 mise run check                     # tree-wide guards/statics + affected source tests
 uv sync --all-packages && uv run pytest   # run workspace tests directly
 ```
@@ -50,9 +51,10 @@ always-on guards (`check-action-pins`, `check-pr-secret-boundary`,
 host, `change-impact --check`, and the workspace/task/scope pytest guards),
 tree-wide format, ruff, ty, shell and actionlint checks, then the affected source
 test tasks filtered by `MISE_SCOPE` (`all`, `machine` or `user`). The root uv
-workspace and mise config cover `packages/*`, `hosts/*`, `images/*` and
-`dotfiles/*`; group trees, state-only profiles/targets and image-only contexts
-are excluded.
+workspace, mise config roots and build-context lists are generated from source
+metadata into `workspace.toml` and the marked sections of `pyproject.toml`,
+package `pyproject.toml` files and `mise.toml`; `workspace sync --check` fails
+on drift.
 
 CI mirrors the gate in `.github/workflows/check.yml` with a plan job, parallel
 statics/guard/affected-test jobs, user-scope lanes, a PR `tofu plan` job, and

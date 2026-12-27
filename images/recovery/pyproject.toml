@@ -13,9 +13,18 @@ module-name = "homelab.recovery"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-boot", "homelab-control", "homelab-testing", "zxcvbn==4.5.0"]
+dev = ["homelab-boot", "homelab-control", "zxcvbn==4.5.0"]
 
+[tool.homelab.workspace]
+test_inputs = [
+  "README.md",
+  "../../docs/recovery-kit.md",
+  "../../components/gateway/**",
+  "../../secrets/vault.yml",
+]
+
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
 homelab-boot = { workspace = true }
 homelab-control = { workspace = true }
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources

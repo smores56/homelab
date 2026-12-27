@@ -13,8 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-CORE_DISTRIBUTION = "homelab-testing"
-
 
 @dataclass(frozen=True)
 class WorkspaceUnit:
@@ -34,6 +32,7 @@ class CrossUnitImport:
     module: str
     path: str
     line: int
+    production: bool
 
 
 @dataclass(frozen=True)
@@ -79,37 +78,22 @@ def _dependency_groups(manifest: dict[str, Any]) -> dict[str, set[str]]:
     return groups
 
 
-def _declared_dependencies(manifest: dict[str, Any]) -> set[str]:
-    names: set[str] = set()
+def _runtime_dependencies(manifest: dict[str, Any]) -> set[str]:
     project = manifest.get("project")
-    if isinstance(project, dict):
-        names |= _dependency_names(project.get("dependencies"))
-        optional = project.get("optional-dependencies")
-        if isinstance(optional, dict):
-            for specs in optional.values():
-                names |= _dependency_names(specs)
-    for specs in _dependency_groups(manifest).values():
-        names |= specs
+    if not isinstance(project, dict):
+        return set()
+    names = set(_dependency_names(project.get("dependencies")))
+    optional = project.get("optional-dependencies")
+    if isinstance(optional, dict):
+        for specs in optional.values():
+            names |= _dependency_names(specs)
     return names
 
 
-def _is_dev_test_group(name: str) -> bool:
-    lowered = name.lower()
-    return "dev" in lowered or "test" in lowered
-
-
-def _dev_test_dependencies(manifest: dict[str, Any]) -> set[str]:
-    names: set[str] = set()
-    for group, specs in _dependency_groups(manifest).items():
-        if _is_dev_test_group(group):
-            names |= specs
-    project = manifest.get("project")
-    if isinstance(project, dict):
-        optional = project.get("optional-dependencies")
-        if isinstance(optional, dict):
-            for group, specs in optional.items():
-                if isinstance(group, str) and _is_dev_test_group(group):
-                    names |= _dependency_names(specs)
+def _declared_dependencies(manifest: dict[str, Any]) -> set[str]:
+    names = _runtime_dependencies(manifest)
+    for specs in _dependency_groups(manifest).values():
+        names |= specs
     return names
 
 
@@ -253,6 +237,7 @@ def collect_cross_unit_imports(
                     )
                 if owner == unit.distribution:
                     continue
+                relative_path = path.relative_to(unit.root)
                 imports.append(
                     CrossUnitImport(
                         consumer_root=unit.relative_root,
@@ -260,6 +245,7 @@ def collect_cross_unit_imports(
                         module=module,
                         path=path.relative_to(root).as_posix(),
                         line=line,
+                        production=relative_path.parts[0] == "src",
                     )
                 )
     return imports
@@ -294,18 +280,6 @@ def source_entry_problem(repo_root: Path, unit: WorkspaceUnit, target: str) -> s
     return f"[tool.uv.sources] entry for {target} must set workspace = true or an in-repo path"
 
 
-def unit_has_tests(unit_root: Path) -> bool:
-    tests = unit_root / "tests"
-    if not tests.is_dir():
-        return False
-    return any(
-        path.is_file()
-        and path.suffix == ".py"
-        and (path.name.startswith("test_") or path.name.endswith("_test.py"))
-        for path in tests.rglob("*.py")
-    )
-
-
 def workspace_dependency_violations(repo_root: Path) -> list[str]:
     root = repo_root.resolve()
     units = load_workspace_units(root)
@@ -314,9 +288,12 @@ def workspace_dependency_violations(repo_root: Path) -> list[str]:
     owners = build_ownership_map(units)
     imports = collect_cross_unit_imports(root, units, owners)
     targets_by_consumer: dict[str, set[str]] = {unit.relative_root: set() for unit in units}
+    production_targets: dict[str, set[str]] = {unit.relative_root: set() for unit in units}
     import_locations: dict[tuple[str, str], list[str]] = {}
     for record in imports:
         targets_by_consumer[record.consumer_root].add(record.target)
+        if record.production:
+            production_targets[record.consumer_root].add(record.target)
         key = (record.consumer_root, record.target)
         import_locations.setdefault(key, []).append(
             f"{record.path}:{record.line} imports {record.module}"
@@ -325,34 +302,23 @@ def workspace_dependency_violations(repo_root: Path) -> list[str]:
     violations: list[str] = []
     for unit in units:
         declared = _declared_dependencies(unit.manifest)
-        checked_sources: set[str] = set()
+        runtime = _runtime_dependencies(unit.manifest)
         for target in sorted(targets_by_consumer[unit.relative_root]):
             locations = ", ".join(sorted(import_locations[(unit.relative_root, target)]))
-            if target not in declared:
+            if target in production_targets[unit.relative_root] and target not in runtime:
+                violations.append(
+                    f"{unit.relative_root}: production src does not declare {target} in "
+                    f"project.dependencies (imported by {locations})"
+                )
+            elif target not in declared:
                 violations.append(
                     f"{unit.relative_root}: does not declare {target} in project.dependencies, "
                     f"project.optional-dependencies, or dependency-groups (imported by {locations})"
                 )
             problem = source_entry_problem(root, unit, target)
-            checked_sources.add(target)
             if problem is not None:
                 violations.append(
                     f"{unit.relative_root}: {problem} (required by cross-unit import: {locations})"
-                )
-        if not unit_has_tests(unit.root) or unit.distribution == CORE_DISTRIBUTION:
-            continue
-        dev_test = _dev_test_dependencies(unit.manifest)
-        if CORE_DISTRIBUTION not in dev_test:
-            violations.append(
-                f"{unit.relative_root}: test-bearing unit must declare {CORE_DISTRIBUTION} in a "
-                "dev/test dependency group for the homelab.testing pytest11 plugin"
-            )
-        elif CORE_DISTRIBUTION not in checked_sources:
-            problem = source_entry_problem(root, unit, CORE_DISTRIBUTION)
-            if problem is not None:
-                violations.append(
-                    f"{unit.relative_root}: {problem} "
-                    "(required by test-bearing unit plugin dependency)"
                 )
     return violations
 
@@ -372,17 +338,6 @@ def required_workspace_edges(repo_root: Path) -> set[WorkspaceEdge]:
                 target_distribution=record.target,
             )
         )
-    core_root = roots_by_distribution.get(CORE_DISTRIBUTION)
-    if core_root is not None:
-        for unit in units:
-            if unit.distribution != CORE_DISTRIBUTION and unit_has_tests(unit.root):
-                edges.add(
-                    WorkspaceEdge(
-                        consumer_root=unit.relative_root,
-                        target_root=core_root,
-                        target_distribution=CORE_DISTRIBUTION,
-                    )
-                )
     return edges
 
 
@@ -518,15 +473,11 @@ version = "0.0.1"
 requires-python = ">=3.14"
 dependencies = ["homelab-target"]
 
-[dependency-groups]
-dev = ["homelab-testing"]
-
 [tool.uv.build-backend]
 module-name = "homelab"
 namespace = true
 
 [tool.uv.sources]
-homelab-testing = { workspace = true }
 homelab-target = { workspace = true }
 """,
         encoding="utf-8",
@@ -628,7 +579,6 @@ exclude = ["packages/group"]
     assert (
         WorkspaceEdge("packages/group/consumer", "packages/group/target", "homelab-target") in edges
     )
-    assert WorkspaceEdge("packages/group/consumer", "packages/core", "homelab-testing") in edges
 
 
 def test_mise_graph_negative_fixture_detects_missing_nested_edge() -> None:
@@ -638,13 +588,13 @@ def test_mise_graph_negative_fixture_detects_missing_nested_edge() -> None:
             "root": "images/recovery",
             "dependencies": [],
         },
-        {"id": "uv:homelab-testing", "root": "packages/control", "dependencies": []},
+        {"id": "uv:homelab-control", "root": "packages/control", "dependencies": []},
     ]
-    edge = WorkspaceEdge("images/recovery", "packages/control", "homelab-testing")
+    edge = WorkspaceEdge("images/recovery", "packages/control", "homelab-control")
     missing = missing_mise_graph_edges(projects, [edge])
     assert len(missing) == 1
     assert "images/recovery" in missing[0]
-    assert "uv:homelab-testing" in missing[0]
+    assert "uv:homelab-control" in missing[0]
 
 
 def test_workspace_dependency_guard_rejects_missing_uv_dependency_declaration(
@@ -660,7 +610,7 @@ def test_workspace_dependency_guard_rejects_missing_uv_dependency_declaration(
     violations = workspace_dependency_violations(repo_root)
     assert len(violations) == 1
     assert "homelab-target" in violations[0]
-    assert "does not declare" in violations[0]
+    assert "production src does not declare" in violations[0]
 
 
 def test_workspace_dependency_guard_rejects_missing_uv_source_entry(tmp_path: Path) -> None:
@@ -705,17 +655,20 @@ def test_workspace_dependency_guard_accepts_in_repo_path_and_rejects_escape(
     assert "escapes the repository" in violations[0]
 
 
-def test_workspace_dependency_guard_rejects_missing_homelab_core_dev_dependency(
-    tmp_path: Path,
-) -> None:
+def test_workspace_dependency_guard_allows_test_only_dev_dependency(tmp_path: Path) -> None:
     repo_root = _write_fixture_repo(tmp_path)
-    consumer_pyproject = repo_root / "packages" / "consumer" / "pyproject.toml"
-    text = consumer_pyproject.read_text(encoding="utf-8")
-    consumer_pyproject.write_text(
-        text.replace('[dependency-groups]\ndev = ["homelab-testing"]\n\n', ""),
+    consumer = repo_root / "packages" / "consumer"
+    (consumer / "src/homelab/consumer/worker.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (consumer / "tests/test_consumer.py").write_text(
+        "from homelab.target import VALUE\n\n\ndef test_value():\n    assert VALUE == 1\n",
         encoding="utf-8",
     )
-    violations = workspace_dependency_violations(repo_root)
-    assert len(violations) == 1
-    assert "homelab-testing" in violations[0]
-    assert "dev/test dependency group" in violations[0]
+    pyproject = consumer / "pyproject.toml"
+    pyproject.write_text(
+        pyproject.read_text(encoding="utf-8").replace(
+            'dependencies = ["homelab-target"]',
+            'dependencies = []\n\n[dependency-groups]\ndev = ["homelab-target"]',
+        ),
+        encoding="utf-8",
+    )
+    assert workspace_dependency_violations(repo_root) == []

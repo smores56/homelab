@@ -22,8 +22,14 @@ build-backend = "uv_build"
 module-name = "homelab.dotfiles"
 namespace = true
 
-[dependency-groups]
-dev = ["homelab-testing"]
+[tool.homelab.workspace]
+test_inputs = [
+  "../profiles/**",
+  "../targets/**",
+  "../README.md",
+  "README.md",
+]
 
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources

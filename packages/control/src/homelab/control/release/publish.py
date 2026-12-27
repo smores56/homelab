@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-from homelab.control.inventory import _catalog
+from homelab.control.inventory import _catalog, workspace
 from homelab.control.inventory._core import (
     ToolError,
     die,
@@ -27,7 +27,6 @@ from homelab.control.inventory._publish import (
     HOSTS,
     DerivationError,
     PublishScope,
-    copy_sources,
     derive_scope,
     machine_tracked,
     workflow_complaints,
@@ -232,7 +231,7 @@ def _plan_row_inputs(
     derives_from: dict[str, str],
 ) -> list[str]:
     patterns: list[str] = [dockerfile]
-    for token in copy_sources(repo / dockerfile, allow_add=True):
+    for token in workspace.build_context_sources(repo, dockerfile):
         source = token[:-1] if token.endswith("/") else token
         if token.endswith("/") or (repo / source).is_dir():
             patterns.append(f"{source}/**")

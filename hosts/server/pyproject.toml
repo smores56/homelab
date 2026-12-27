@@ -13,9 +13,19 @@ module-name = "homelab.server"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-control", "homelab-testing"]
+dev = ["homelab-control"]
 
+[tool.homelab.workspace]
+test_inputs = [
+  "../../components/**",
+  "../../secrets/vault.yml",
+  "../../hosts/shared/**",
+  "../../packages/control/src/**",
+  "../../images/**",
+]
+
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
 homelab-boot = { workspace = true }
 homelab-control = { workspace = true }
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources

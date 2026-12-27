@@ -15,8 +15,13 @@ build-backend = "uv_build"
 module-name = "homelab.boot"
 namespace = true
 
-[dependency-groups]
-dev = ["homelab-testing"]
+[tool.homelab.workspace]
+test_inputs = [
+  "../../hosts/**",
+  "../../components/**",
+  "../../secrets/vault.yml",
+]
 
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources

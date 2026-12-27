@@ -12,8 +12,9 @@ build-backend = "uv_build"
 module-name = "homelab.proxy"
 namespace = true
 
-[dependency-groups]
-dev = ["homelab-testing"]
+[tool.homelab.workspace]
+test_inputs = []
 
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources
