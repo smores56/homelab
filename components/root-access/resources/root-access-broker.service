@@ -14,7 +14,7 @@ StartLimitBurst=5
 [Service]
 Type=simple
 User=root
-ExecStart=/usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli root-access-broker
+ExecStart=/usr/libexec/homelab/venv/bin/python -m homelab.boot.cli root-access-broker
 Environment=ROOT_ACCESS_RUNTIME_DIR=/run/root-access
 Environment=ROOT_ACCESS_SOCKET=/run/root-access/control.sock
 ReadWritePaths=/run/root-access

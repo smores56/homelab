@@ -3,7 +3,7 @@
 # prefix; everything else is the shared contract.
 #
 # Nothing a caller supplies is interpolated into a `run:` block. Each input
-# arrives through `env:` and is validated by `homelab-tooling publish-inputs`
+# arrives through `env:` and is validated by `homelab-control publish-inputs`
 # in a job of its own that the publishing job `needs:`.
 name: publish-image
 
@@ -55,8 +55,8 @@ jobs:
           CONTEXT: ${{ inputs.context }}
           PIN_PREFIX: ${{ inputs.pin_prefix }}
         run: >
-          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src"
-          python3 -m homelab.tooling.cli publish-inputs
+          PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src"
+          python3 -m homelab.control.cli publish-inputs
 
   publish:
     name: build and publish
@@ -166,7 +166,7 @@ jobs:
             echo
             echo "\`ghcr.io/smores56/homelab/$NAME@$DIGEST\`"
             echo
-            echo "The row a Quadlet needs is in \`homelab-tooling quadlet-images\`:"
+            echo "The row a Quadlet needs is in \`homelab-control quadlet-images\`:"
             echo
             echo '```'
             echo "  '$NAME|built:$PIN_PREFIX'"

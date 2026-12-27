@@ -80,8 +80,8 @@ jobs:
           IMAGE: ${{ inputs.image }}
           BASE_DIGEST: ${{ inputs.base_digest }}
         run: >
-          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src"
-          python3 -m homelab.tooling.cli build-image "$IMAGE"
+          PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src"
+          python3 -m homelab.control.cli build-image "$IMAGE"
       - name: lint the built image
         env:
           IMAGE: ${{ steps.build.outputs.image }}
@@ -98,8 +98,8 @@ jobs:
           BOOT_INPUTS: ${{ steps.build.outputs.boot-inputs }}
         run: |
           set -euo pipefail
-          repo=$(PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
-            python3 -m homelab.tooling.cli quadlet-images app-repo)
+          repo=$(PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" \
+            python3 -m homelab.control.cli quadlet-images app-repo)
           image_repo="$repo/$IMAGE"
           echo "repo=$image_repo" >>"$GITHUB_OUTPUT"
           if [[ $REF != refs/heads/main ]]; then
@@ -136,8 +136,8 @@ jobs:
             exit 0
           fi
           ref="${IMAGE_REPO}@${DIGEST}"
-          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
-            python3 -m homelab.tooling.cli verify-image "$ref"
+          PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" \
+            python3 -m homelab.control.cli verify-image "$ref"
           latest_digest=$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE_REPO}:latest")
           if [[ $latest_digest != "$DIGEST" ]]; then
             echo "::error::latest resolves to $latest_digest, not $DIGEST"

@@ -10,7 +10,7 @@ upstream image or a small stdlib script scheduled by systemd through Materia.
 | `raw/email` | `mbsync` (`docker.io/theohbrothers/docker-isync:1.5.1`) | every 15 minutes | Maildir tree at `/srv/email`, `INBOX/` and one directory per Fastmail folder |
 | `raw/calendar` | `vdirsyncer` (`docker.io/bleala/vdirsyncer:2.7.1`) | every 15 minutes | one `<collection>/<uid>.ics` file per calendar event under `/srv/calendar` |
 | `raw/finance` | `collectors-finance.sh` + `hledger` (`docker.io/dastapov/hledger:2.0`) | daily at 06:30 `America/New_York` | `/srv/finance/provider.json` (whole SimpleFIN AccountSet), `transactions.json`, `transactions.csv`, `finance.journal`, and the operator-owned `accounts.json` mapping |
-| `raw/history` | `ffsclient` (tiny `units/ffsclient` image) | every 15 minutes | `/srv/history/history.json` snapshot of the Firefox Sync history collection |
+| `raw/history` | `ffsclient` (tiny `images/ffsclient` image) | every 15 minutes | `/srv/history/history.json` snapshot of the Firefox Sync history collection |
 | `raw/music` | beets (`docker.io/linuxserver/beets:2.15.0`) | operator-started oneshot after Navidrome, no timer | the organized library tree under `/srv/music`, user-mutable so beets can tag and rename it |
 
 All five are user-mutable raw trees. Collector process state lives separately
@@ -60,12 +60,12 @@ grouped `feeds-backup-{ssd,hdd,r2}` profiles retain all collector data.
 in `agent-local`; the `feeds` backup profile includes it even when empty.
 
 Storage layout and dataset mutability are enforced from
-`units/boot-helper/src/homelab/boot_helper/storage.py`; component resources,
+`packages/boot/src/homelab/boot/storage.py`; component resources,
 schedules and service hardening are checked by
-`units/hosts/server/tests/test_collectors.py`,
-`units/hosts/server/tests/test_agent_quadlets.py` and
-`units/materia/tests/test_components.py`. Live operator procedures -- rotating
+`hosts/server/tests/test_collectors.py`,
+`hosts/server/tests/test_agent_quadlets.py` and
+`packages/control/tests/materia/test_components.py`. Live operator procedures -- rotating
 the Fastmail app passwords, SimpleFIN access URL, creating the `ffsclient`
 session, running beets, and verifying one sync pass per source -- are in
-`units/hosts/server/runbook.md` §5.7, and the assistant-side read proof is
+`hosts/server/runbook.md` §5.7, and the assistant-side read proof is
 §5.13.

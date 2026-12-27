@@ -1,29 +1,21 @@
-# Root of the units monorepo. The uv workspace owns one uv.lock for every code
-# unit under units/ and units/<group>/; the root itself is virtual
-# (`package = false`) and only supplies shared dev tools and pytest/ruff/ty
-# configuration. Python is pinned to 3.14 by .python-version and the workspace
-# requires >=3.14.
+# Root of the homelab workspace. The uv workspace owns one uv.lock for every
+# package under packages/, hosts/, images/ and dotfiles/; the root itself is
+# virtual (`package = false`) and only supplies shared dev tools and pytest,
+# ruff and ty configuration. Python is pinned to 3.14 by .python-version and
+# the workspace requires >=3.14.
 [project]
 name = "homelab-workspace"
 version = "0.0.0"
 requires-python = ">=3.14"
 
 [tool.uv.workspace]
-# Flat units plus the explicit group globs. A future group adds its glob here,
-# to root mise.toml config_roots, and to the workspace exclude list below.
-members = ["units/*", "units/hosts/*", "units/dotfiles/*"]
-# Group directories are non-owning containers, the pseudo-host and state-only
-# dotfiles profile units carry no Python package, and the image-only units carry
-# no package; keep the member globs while excluding these paths from the uv
-# workspace.
+members = ["packages/*", "hosts/*", "images/*", "dotfiles/*"]
 exclude = [
-  "units/hosts",
-  "units/hosts/work",
-  "units/dotfiles",
-  "units/dotfiles/common",
-  "units/dotfiles/personal",
-  "units/ffsclient",
-  "units/github-capture",
+  "hosts/shared",
+  "images/ffsclient",
+  "images/github-capture",
+  "dotfiles/profiles",
+  "dotfiles/targets",
 ]
 
 [tool.uv]
@@ -37,10 +29,10 @@ dev = [
   "ty==1.2.0",
 ]
 
-# Run from the repository root with `uv run pytest`. Workspace unit tests live
-# beside each unit under tests/ at either depth.
+# Run from the repository root with `uv run pytest`. Source tests live beside
+# their owning package, host, image or dotfiles engine.
 [tool.pytest.ini_options]
-testpaths = ["units"]
+testpaths = ["packages", "hosts", "images", "dotfiles/engine"]
 addopts = "-q --import-mode=importlib"
 pythonpath = ["."]
 
@@ -58,7 +50,7 @@ ignore = [
 ]
 
 # ty checks the whole machine tree against 3.14's stdlib, matching the runtime.
-# Unit code under units/ stays 3.12-compatible where runner-invoked under units/ruff.toml.
+# Package runner code keeps a 3.12 override in packages/ruff.toml.
 [tool.ty.environment]
 python-version = "3.14"
 

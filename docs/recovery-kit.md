@@ -20,24 +20,24 @@ item and one printed copy stored with the YubiKey PUK.
 | YubiKey restore bundle | FIDO2 credential handles; PIV keys cannot be exported and are unaffected | existing |
 | Server root LUKS offline passphrase | offline unlock of the server OS disk when Tang and TPM2 are unavailable | T2 |
 | Server data LUKS offline passphrase | offline unlock of the server data pool (`tank`) when its keyfile is unavailable | T2 |
-| Tang JWK key set + thumbprint | the base64 tar archive printed by `units/hosts/tang/state/scripts/bootstrap.sh` when it first generates keys, stored as `tang-keys.tar.gz.b64` with the signing-key advert thumbprint as a custom field. The archive holds every top-level `.jwk` from `/var/db/tang`: the signing key, the exchange key and any retired key (leading `.`) a still-bound token names. Losing it means regenerating and re-binding each token at the Pi console (`units/hosts/tang/runbook.md`, "3. Capture the Tang key backup", "6. Restore the key set from the kit", "7. Rotate keys") | T5 |
+| Tang JWK key set + thumbprint | the base64 tar archive printed by `hosts/tang/boot/scripts/bootstrap.sh` when it first generates keys, stored as `tang-keys.tar.gz.b64` with the signing-key advert thumbprint as a custom field. The archive holds every top-level `.jwk` from `/var/db/tang`: the signing key, the exchange key and any retired key (leading `.`) a still-bound token names. Losing it means regenerating and re-binding each token at the Pi console (`hosts/tang/runbook.md`, "3. Capture the Tang key backup", "6. Restore the key set from the kit", "7. Rotate keys") | T5 |
 | Restic password — current repositories | one password, one file: `/run/homelab/secrets/restic-password.yaml`, delivered by the `backups` Materia component, opens `ssd`, `hdd` and `r2` | T3 |
-| Repository URIs — current | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (for example `/raw/photos`, `/state/immich`), the names `units/boot-helper/src/homelab/boot_helper/storage.py` declares. The recovery reader serves only those stable paths | T3 |
-| R2 read-only recovery token | sealed with the restic password in the edge's public blob (`units/recovery/README.md`); cannot delete offsite data | T4 |
+| Repository URIs — current | `/var/lib/restic/ssd`, `/var/lib/restic/hdd`, and `s3:https://385f7d47e2e8438fbda5d6f76d760434.r2.cloudflarestorage.com/homelab-restic/smortress`. One snapshot is one service, tagged `unit:<service>`, `verified` and `host:smortress`, and records that service's stable paths: `/raw/<group>` and `/state/<path>` (for example `/raw/photos`, `/state/immich`), the names `packages/boot/src/homelab/boot/storage.py` declares. The recovery reader serves only those stable paths | T3 |
+| R2 read-only recovery token | sealed with the restic password in the edge's public blob (`images/recovery/README.md`); cannot delete offsite data | T4 |
 | Recovery login | `recovery.sammohr.dev`: no Cloudflare account or login. The username is `sam@sammohr.dev`; the family password decrypts the blob holding the restic password and read-only R2 token | T4 |
-| This kit and the printed runbooks | this page, `units/hosts/server/runbook.md`, `units/hosts/laptop/runbook.md`, `units/hosts/edge/runbook.md`, `units/hosts/tang/runbook.md` | T0 |
+| This kit and the printed runbooks | this page, `hosts/server/runbook.md`, `hosts/laptop/runbook.md`, `hosts/edge/runbook.md`, `hosts/tang/runbook.md` | T0 |
 
 ## Where each row is used
 
 | Recovery | Runbook |
 | --- | --- |
-| Reinstall smortress from the image, and the passphrases the install adds | `units/hosts/server/runbook.md`, "1. Install the server from the image" |
-| Unlock a disk by hand when Tang and TPM2 are both unavailable | `units/hosts/server/runbook.md`, "1.6 Add the offline recovery passphrases" |
-| Restore a service from Restic | `units/hosts/server/runbook.md`, "6.1 Restore an application by hand" |
-| Read the backups without smortress, through the reader on the edge | `units/recovery/README.md`, and `units/hosts/edge/runbook.md`, "The recovery reader on this box" |
-| Rejoin a fresh host to the tailnet and restore its identity | `units/hosts/server/runbook.md` and `units/hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
-| Unlock the laptop's disk and repair its sudo gate | `units/hosts/laptop/runbook.md`, "1. Disk unlock candidate and fallback" and "2. The key for sudo, polkit and the lock screen" |
-| Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `units/hosts/tang/runbook.md`, "6. Restore the key set from the kit" and "7. Rotate keys" |
+| Reinstall smortress from the image, and the passphrases the install adds | `hosts/server/runbook.md`, "1. Install the server from the image" |
+| Unlock a disk by hand when Tang and TPM2 are both unavailable | `hosts/server/runbook.md`, "1.6 Add the offline recovery passphrases" |
+| Restore a service from Restic | `hosts/server/runbook.md`, "6.1 Restore an application by hand" |
+| Read the backups without smortress, through the reader on the edge | `images/recovery/README.md`, and `hosts/edge/runbook.md`, "The recovery reader on this box" |
+| Rejoin a fresh host to the tailnet and restore its identity | `hosts/server/runbook.md` and `hosts/edge/runbook.md`, "Bootstrap the fresh edge" |
+| Unlock the laptop's disk and repair its sudo gate | `hosts/laptop/runbook.md`, "1. Disk unlock candidate and fallback" and "2. The key for sudo, polkit and the lock screen" |
+| Seed a rebuilt Tang from the kit, or re-bind a host after losing it | `hosts/tang/runbook.md`, "6. Restore the key set from the kit" and "7. Rotate keys" |
 
 Bitwarden item: **homelab core recovery**. Custom fields for short values;
 attachments for files (fleet machine age identity, passphrase-wrapped admin age
@@ -50,7 +50,7 @@ rows because one unlocks the server OS disk and the other the data pool.
 Three independent destinations: `ssd` and `hdd` are local repositories
 (`/var/lib/restic/ssd`, `/var/lib/restic/hdd`) and `r2` is the bucket above.
 One runtime password opens all three. The single backup spec at
-`units/tooling/src/homelab/tooling/backups.py` renders the grouped `backups`
+`packages/control/src/homelab/control/render/backups.py` renders the grouped `backups`
 Materia component: one shared
 `components/backups/resources/profiles.toml` with the three target
 mixins (`ssd`, `hdd`, `r2`), one concrete profile per service and target
@@ -97,7 +97,7 @@ Run after the kit changes, with only kit material:
 3. Confirm the restored file contents, not just the exit status.
 4. With smortress powered off, download one file through
    `recovery.sammohr.dev` so the shared login and read-only R2 token are proven
-   (`units/recovery/README.md`, the drill with smortress offline).
+   (`images/recovery/README.md`, the drill with smortress offline).
 5. With the Pi and smortress off, decode the Tang attachment with
    `base64 -d tang-keys.tar.gz.b64 | tar -xzf - -C /tmp/tang-keys`. Run
    `jose jwk thp -i <file>` on each advertised `.jwk`: the thumbprint must be

@@ -1,0 +1,67 @@
+# shellcheck shell=sh
+# zsh and bash source this file and fish imports what it exports. POSIX sh, and
+# nothing here forks or touches the network: every shell pays for it.
+
+# A ZDOTDIR inherited from a session older than this file would make every
+# later zsh skip ~/.zshenv, and with it this environment.
+unset ZDOTDIR
+
+# Move an entry to the front of PATH. Login zsh on macOS reorders PATH with
+# path_helper after ~/.zshenv, so ~/.zprofile sources this file again and the
+# entries must move, not merely be present.
+_env_front() {
+  _env_rest=
+  _env_ifs=$IFS
+  IFS=:
+  for _env_p in $PATH; do
+    [ "$_env_p" = "$1" ] || _env_rest=${_env_rest:+$_env_rest:}$_env_p
+  done
+  IFS=$_env_ifs
+  PATH=$1${_env_rest:+:$_env_rest}
+}
+
+# ~/.local/bin first so a wrapper (opencode, sdlc) wins over a tool of the same
+# name; mise shims next, which is how every shell resolves the pinned tools.
+_env_front "${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims"
+_env_front "$HOME/.local/bin"
+export PATH
+
+export EDITOR=ms
+export VISUAL=ms
+export PAGER=bat
+export BAT_THEME=ansi
+export MANPAGER="sh -c 'col -bx | bat -l man -p'"
+
+export SDLC_REPO=smores56/ai-sdlc-state
+# The homelab checkout carries the SDLC CLI under packages/sdlc; the shim defaults
+# to this path, and an existing HOMELAB_CHECKOUT override is preserved.
+if [ -z "${HOMELAB_CHECKOUT:-}" ] && [ -d "$HOME/Repos/github.com/smores56/homelab" ]; then
+  export HOMELAB_CHECKOUT="$HOME/Repos/github.com/smores56/homelab"
+fi
+# The file-state ledger sdlc writes and reads.
+[ -d "$HOME/Repos/github.com/smores56/ai-sdlc-state" ] &&
+  export AI_SDLC_STATE="$HOME/Repos/github.com/smores56/ai-sdlc-state"
+
+# The employer's flat checkout root, when it exists (see ~/.claude/work.md).
+[ -d "$HOME/Blitzy" ] && export BLITZY_REPOS_DIR="$HOME/Blitzy"
+
+# sops unwraps the passphrase-protected age identity through this wrapper, so
+# no plaintext identity is ever on disk. Pin the reader: a project mise config
+# can put a hostile age first on PATH, and this exec gets the passphrase.
+if command -v mise >/dev/null 2>&1; then
+  SOPS_AGE_BIN=$(mise -C "$HOME" which age 2>/dev/null) || SOPS_AGE_BIN=
+  [ -x "$SOPS_AGE_BIN" ] && export SOPS_AGE_BIN
+fi
+[ -x "$HOME/.local/bin/sops-age-key" ] && export SOPS_AGE_KEY_CMD="$HOME/.local/bin/sops-age-key"
+
+_env_f=${XDG_CONFIG_HOME:-$HOME/.config}/gh/token
+# read fails at a missing final newline, but the token is still read.
+[ -r "$_env_f" ] && { read -r GH_TOKEN <"$_env_f" || [ -n "$GH_TOKEN" ]; } && export GH_TOKEN
+
+for _env_f in "${XDG_CONFIG_HOME:-$HOME/.config}"/shell/env.d/*.sh; do
+  # shellcheck source=/dev/null
+  [ -r "$_env_f" ] && . "$_env_f"
+done
+
+unset _env_f _env_p _env_rest _env_ifs
+unset -f _env_front

@@ -1,7 +1,7 @@
 name: install the pinned CI tools
 description: >-
   Installs the pinned CI binaries, then puts them on PATH for the rest of the
-  job. homelab-tooling install-ci-tools is the one definition of what is
+  job. homelab-control install-ci-tools is the one definition of what is
   installed, at which version and at which digest, so no workflow restates it.
 
 runs:
@@ -12,6 +12,6 @@ runs:
     # it is invoked through the source tree with the system python3.
     - shell: bash
       run: |
-        PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
-          python3 -m homelab.tooling.cli install-ci-tools "$RUNNER_TEMP/bin"
+        PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" \
+          python3 -m homelab.control.cli install-ci-tools "$RUNNER_TEMP/bin"
         echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"

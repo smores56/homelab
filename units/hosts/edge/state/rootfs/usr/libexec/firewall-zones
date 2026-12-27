@@ -1,3 +1,0 @@
-#!/bin/sh
-# Thin shim: the firewall zone installer lives in the tiny boot-contract helper runtime.
-exec /usr/libexec/homelab/venv/bin/python -m homelab.boot_helper.cli firewall zones "$@"

@@ -1,0 +1,4 @@
+# Role-scoped host metadata. The hostname is the only identity value;
+# generated native state names the host, source alongside it uses the role.
+role = "edge"
+hostname = "smoresnet"

@@ -18,11 +18,11 @@ Host operations live beside the code they operate:
 
 | Runbook | Host |
 | --- | --- |
-| `units/hosts/server/runbook.md` | smortress: install, secrets, deploy, applications, recovery, access. |
-| `units/hosts/laptop/runbook.md` | smorespro: unlock, sudo/polkit, updates, runtime layers, desktop, Warpgate target, Materia host. |
-| `units/hosts/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release, public names. |
-| `units/hosts/tang/runbook.md` | smorespi: Pi OS Lite bootstrap, Tang key backup/restore/rotation, manual tailnet join. |
+| `hosts/server/runbook.md` | smortress: install, secrets, deploy, applications, recovery, access. |
+| `hosts/laptop/runbook.md` | smorespro: unlock, sudo/polkit, updates, runtime layers, desktop, Warpgate target, Materia host. |
+| `hosts/edge/runbook.md` | smoresnet: Ignition, install, bootstrap, release, public names. |
+| `hosts/tang/runbook.md` | smorespi: Pi OS Lite bootstrap, Tang key backup/restore/rotation, manual tailnet join. |
 
-`units/materia/README.md` holds the component map, local component checks and
-notes; `units/recovery/README.md` holds the recovery reader's design and
+`packages/control/README-materia.md` holds the component map, local component checks and
+notes; `images/recovery/README.md` holds the recovery reader's design and
 operator procedure.

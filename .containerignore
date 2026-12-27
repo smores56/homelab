@@ -1,7 +1,7 @@
 # Build context exclusions for the repo-root static builds (host and recovery
-# images). Committed host Containerfiles copy their static state and platform
-# trees and run a discarded validation stage over the units tree; the
-# human-interactive dotfiles (units/dotfiles/), docs, git history and package
+# images). Committed host Containerfiles copy their boot contract, shared
+# platform files and workspace sources and run a discarded validation stage;
+# the human-interactive dotfiles (dotfiles/), docs, git history and package
 # caches never need to enter the context.
 .git
 .github
@@ -10,6 +10,6 @@
 docs
 **/__pycache__
 **/*.pyc
-units/tofu/state/.terraform
-units/tofu/state/.terraform.lock.hcl
-units/dotfiles
+tofu/state/.terraform
+tofu/state/.terraform.lock.hcl
+dotfiles

@@ -1,0 +1,7 @@
+# Non-upstream files the boot suites read: shared policy and host image inputs.
+[task_config.input_groups]
+extras = [
+  "../../hosts/**",
+  "../../components/**",
+  "../../secrets/vault.yml",
+]

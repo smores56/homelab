@@ -1,0 +1,33 @@
+# Work profile fragment. mise's env_conf_d setting loads this fragment only
+# when the local env selection (miserc.local.toml top-level env) or MISE_ENV
+# names work. Five parents from conf.d/work/ reach dotfiles/, where the profile's
+# include-allowed config lives.
+include = ["../../../../../profiles/work/mise.work.toml"]
+
+# smoreswork only: its git identity, work env and fish, and Claude Code, which
+# runs on no other machine. Agent skills under .agents deploy through the
+# normal dotfile group instead of a custom linker.
+[dotfile_groups.work]
+root = "../../profiles/work/home"
+
+[dotfile_groups.work.entries]
+"~/.config/git/machine.inc" = { mode = "template" }
+# Claude Code on the work Mac reads its own skills directory; the profile's
+# .agents/skills tree is the single source for both OpenCode and Claude Code.
+"~/.claude/skills/agents-run/SKILL.md" = { source = ".agents/skills/agents-run/SKILL.md" }
+"~/.claude/skills/design-brainstorm/SKILL.md" = { source = ".agents/skills/design-brainstorm/SKILL.md" }
+"~/.claude/skills/grill-me/SKILL.md" = { source = ".agents/skills/grill-me/SKILL.md" }
+"~/.claude/skills/research/SKILL.md" = { source = ".agents/skills/research/SKILL.md" }
+"~/.claude/skills/resolve-pr/SKILL.md" = { source = ".agents/skills/resolve-pr/SKILL.md" }
+"~/.claude/skills/review/SKILL.md" = { source = ".agents/skills/review/SKILL.md" }
+"~/.claude/skills/sdlc/SKILL.md" = { source = ".agents/skills/sdlc/SKILL.md" }
+"~/.claude/skills/test-driven-development/SKILL.md" = { source = ".agents/skills/test-driven-development/SKILL.md" }
+"~/.claude/ccline/palettes/active.toml" = { source = ".claude/ccline/palettes/active.toml", mode = "template" }
+# Claude Code rewrites settings.json, so only the keys this repo owns merge in;
+# its own approvals in the permission arrays are replaced on every apply.
+"~/.claude/settings.json/work" = { source = ".claude-merge/settings.json", merge = true }
+
+# Claude Code rewrites settings.json; tracking records the whole file so a bad
+# rewrite can be rolled back, while the group entry merges the repo's keys.
+[dotfiles]
+"~/.claude/settings.json" = { mode = "track-local" }

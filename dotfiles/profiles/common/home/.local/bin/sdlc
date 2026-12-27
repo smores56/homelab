@@ -1,0 +1,15 @@
+#!/bin/sh
+# The sdlc CLI lives in the homelab checkout under packages/sdlc; resolve the
+# checkout the machine keeps under its repository root (work Mac clones it at
+# the same path), unless HOMELAB_CHECKOUT names another. The tree is the
+# ledger, named by $AI_SDLC_STATE.
+set -eu
+
+checkout=${HOMELAB_CHECKOUT:-$HOME/Repos/github.com/smores56/homelab}
+tool="$checkout/packages/sdlc/src/homelab/sdlc/sdlc_commands.py"
+if [ ! -r "$tool" ]; then
+    printf 'sdlc: %s is missing; clone smores56/homelab there or set HOMELAB_CHECKOUT\n' "$tool" >&2
+    exit 1
+fi
+
+exec python3 "$tool" "$@"

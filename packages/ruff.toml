@@ -1,0 +1,7 @@
+# Runner-invoked CLI and check modules run on the system python3 of GitHub's
+# Ubuntu 24.04 runners (3.12), so packages keep 3.12 syntax even though the
+# workspace and image runtime is 3.14.
+extend = "../pyproject.toml"
+target-version = "py312"
+src = [".."]
+cache-dir = "../.ruff_cache"

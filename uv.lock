@@ -4,20 +4,17 @@ requires-python = ">=3.14"
 
 [manifest]
 members = [
-    "homelab-boot-helper",
-    "homelab-core",
+    "homelab-boot",
+    "homelab-control",
     "homelab-dotfiles",
     "homelab-edge",
     "homelab-laptop",
-    "homelab-materia",
-    "homelab-platform",
+    "homelab-proxy",
     "homelab-recovery",
     "homelab-sdlc",
-    "homelab-secrets",
     "homelab-server",
     "homelab-tang",
-    "homelab-tofu",
-    "homelab-tooling",
+    "homelab-testing",
     "homelab-workspace",
 ]
 
@@ -165,132 +162,119 @@ wheels = [
 ]
 
 [[package]]
-name = "homelab-boot-helper"
+name = "homelab-boot"
 version = "0.0.1"
-source = { editable = "units/boot-helper" }
+source = { editable = "packages/boot" }
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
+dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
-name = "homelab-core"
+name = "homelab-control"
 version = "0.0.1"
-source = { editable = "units/homelab" }
+source = { editable = "packages/control" }
+dependencies = [
+    { name = "homelab-boot" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "homelab-testing" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-dotfiles"
 version = "0.0.1"
-source = { editable = "units/dotfiles/engine" }
+source = { editable = "dotfiles/engine" }
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
+dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-edge"
 version = "0.0.1"
-source = { editable = "units/hosts/edge" }
+source = { editable = "hosts/edge" }
 dependencies = [
-    { name = "homelab-boot-helper" },
+    { name = "homelab-boot" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
-    { name = "homelab-platform" },
-    { name = "homelab-tooling" },
+    { name = "homelab-control" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "homelab-boot-helper", editable = "units/boot-helper" }]
+requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "homelab-core", editable = "units/homelab" },
-    { name = "homelab-platform", editable = "units/platform" },
-    { name = "homelab-tooling", editable = "units/tooling" },
+    { name = "homelab-control", editable = "packages/control" },
+    { name = "homelab-testing", editable = "packages/testing" },
 ]
 
 [[package]]
 name = "homelab-laptop"
 version = "0.0.1"
-source = { editable = "units/hosts/laptop" }
+source = { editable = "hosts/laptop" }
 dependencies = [
-    { name = "homelab-boot-helper" },
+    { name = "homelab-boot" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
-    { name = "homelab-platform" },
-    { name = "homelab-tooling" },
+    { name = "homelab-control" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "homelab-boot-helper", editable = "units/boot-helper" }]
+requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "homelab-core", editable = "units/homelab" },
-    { name = "homelab-platform", editable = "units/platform" },
-    { name = "homelab-tooling", editable = "units/tooling" },
+    { name = "homelab-control", editable = "packages/control" },
+    { name = "homelab-testing", editable = "packages/testing" },
 ]
 
 [[package]]
-name = "homelab-materia"
+name = "homelab-proxy"
 version = "0.0.1"
-source = { editable = "units/materia" }
-dependencies = [
-    { name = "homelab-platform" },
-    { name = "homelab-tooling" },
-]
+source = { editable = "packages/proxy" }
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "homelab-platform", editable = "units/platform" },
-    { name = "homelab-tooling", editable = "units/tooling" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[[package]]
-name = "homelab-platform"
-version = "0.0.1"
-source = { editable = "units/platform" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
+dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-recovery"
 version = "0.0.1"
-source = { editable = "units/recovery" }
+source = { editable = "images/recovery" }
 dependencies = [
     { name = "copyparty" },
     { name = "cryptography" },
@@ -298,9 +282,9 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-boot-helper" },
-    { name = "homelab-core" },
-    { name = "homelab-tooling" },
+    { name = "homelab-boot" },
+    { name = "homelab-control" },
+    { name = "homelab-testing" },
     { name = "zxcvbn" },
 ]
 
@@ -312,127 +296,73 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "homelab-boot-helper", editable = "units/boot-helper" },
-    { name = "homelab-core", editable = "units/homelab" },
-    { name = "homelab-tooling", editable = "units/tooling" },
+    { name = "homelab-boot", editable = "packages/boot" },
+    { name = "homelab-control", editable = "packages/control" },
+    { name = "homelab-testing", editable = "packages/testing" },
     { name = "zxcvbn", specifier = "==4.5.0" },
 ]
 
 [[package]]
 name = "homelab-sdlc"
 version = "0.0.1"
-source = { editable = "units/sdlc" }
+source = { editable = "packages/sdlc" }
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[[package]]
-name = "homelab-secrets"
-version = "0.0.1"
-source = { editable = "units/secrets" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-    { name = "homelab-tooling" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "homelab-core", editable = "units/homelab" },
-    { name = "homelab-tooling", editable = "units/tooling" },
-]
+dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-server"
 version = "0.0.1"
-source = { editable = "units/hosts/server" }
+source = { editable = "hosts/server" }
 dependencies = [
-    { name = "homelab-boot-helper" },
+    { name = "homelab-boot" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
-    { name = "homelab-materia" },
-    { name = "homelab-platform" },
-    { name = "homelab-tooling" },
+    { name = "homelab-control" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "homelab-boot-helper", editable = "units/boot-helper" }]
+requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "homelab-core", editable = "units/homelab" },
-    { name = "homelab-materia", editable = "units/materia" },
-    { name = "homelab-platform", editable = "units/platform" },
-    { name = "homelab-tooling", editable = "units/tooling" },
+    { name = "homelab-control", editable = "packages/control" },
+    { name = "homelab-testing", editable = "packages/testing" },
 ]
 
 [[package]]
 name = "homelab-tang"
 version = "0.0.1"
-source = { editable = "units/hosts/tang" }
+source = { editable = "hosts/tang" }
 
 [package.dev-dependencies]
 dev = [
-    { name = "homelab-core" },
-    { name = "homelab-platform" },
-    { name = "homelab-tooling" },
+    { name = "homelab-control" },
+    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "homelab-core", editable = "units/homelab" },
-    { name = "homelab-platform", editable = "units/platform" },
-    { name = "homelab-tooling", editable = "units/tooling" },
+    { name = "homelab-control", editable = "packages/control" },
+    { name = "homelab-testing", editable = "packages/testing" },
 ]
 
 [[package]]
-name = "homelab-tofu"
+name = "homelab-testing"
 version = "0.0.1"
-source = { editable = "units/tofu" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
-
-[[package]]
-name = "homelab-tooling"
-version = "0.0.1"
-source = { editable = "units/tooling" }
-dependencies = [
-    { name = "homelab-boot-helper" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "homelab-boot-helper", editable = "units/boot-helper" }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-core", editable = "units/homelab" }]
+source = { editable = "packages/testing" }
 
 [[package]]
 name = "homelab-workspace"

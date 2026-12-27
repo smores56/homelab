@@ -1,0 +1,9 @@
+# Non-upstream files the dotfiles engine suites read: sibling profile and
+# target payloads, configs and their docs.
+[task_config.input_groups]
+extras = [
+  "../profiles/**",
+  "../targets/**",
+  "../README.md",
+  "README.md",
+]

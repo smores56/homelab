@@ -1,0 +1,4 @@
+# Shared `[test]` task table included by the root mise config and inherited
+# into every project config root. Root task defaults own the run and inputs.
+[test]
+description = "Run this source's pytest suite"

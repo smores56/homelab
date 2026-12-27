@@ -1,9 +1,0 @@
-# Non-upstream files the suite reads: the tofu workflows and tooling sources.
-[task_config.input_groups]
-extras = [
-  "../../.github/workflows/tofu-plan-pr.yml",
-  "../../.github/workflows/tofu-apply.yml",
-  "../../units/tooling/**",
-  "../../secrets/vault.yml",
-  "../../components/**",
-]

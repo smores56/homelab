@@ -4,13 +4,13 @@ extends: default
 ignore: |
   .terraform/
   # SOPS ciphertext: values are ENC[...] blobs and the metadata block is
-  # sops-generated, so neither is hand-edited. `homelab-tooling sops-policy
+  # sops-generated, so neither is hand-edited. `homelab-control sops-policy
   # check` validates the recipient/ciphertext structure, and sops parses the
   # file on every rewrap.
-  units/materia/state/secrets/vault.yml
+  components/secrets/vault.yml
   # A post-quantum age recipient is one unbreakable ~1970-character word, so
   # line-length cannot hold and it cannot be wrapped without changing the key.
-  # homelab-tooling sops-policy check is its validator (canonical hash), and sops
+  # homelab-control sops-policy check is its validator (canonical hash), and sops
   # parses the file on every rewrap.
   .sops.yaml
 

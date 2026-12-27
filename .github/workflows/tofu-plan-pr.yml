@@ -27,34 +27,34 @@ name: tofu-plan-pr
 #      cloudflare` is refused before any secret is injected, so the write token
 #      is unreachable from a branch;
 #   3. a PR touching `.github/workflows/`, `.github/actions/`, `mise.toml`,
-#      `mise.lock`, a unit's `mise.toml` or the tooling package plans only when
+#      `mise.lock`, a source's `mise.toml` or the control package plans only when
 #      the actor is the owner: the head workflow is the one holding the token, so
 #      a CI change is the owner's review, never an automatic plan for a
 #      collaborator;
 #   4. executable HCL (`local-exec`, `remote-exec`, `provisioner`, the
 #      `external` data source) is refused unconditionally, and any `*.tf.json`
-#      under `units/tofu/state/` is refused outright: OpenTofu loads JSON config beside the
+#      under `tofu/state/` is refused outright: OpenTofu loads JSON config beside the
 #      HCL, where the same construct is JSON a keyword grep reads straight past.
 #      There is no label to allow one through: a Write collaborator labels their
 #      own PR, and on a `synchronize` run the sender is the pusher, so who
 #      applied the label is only knowable from the issue timeline -- a call the
 #      guard cannot make cheaply and no PR has ever needed.
 #
-# A fifth step, `homelab-tooling check-tofu-providers`, closes the fetch set before
+# A fifth step, `homelab-control check-tofu-providers`, closes the fetch set before
 # `tofu init` on the same reasoning: `init` downloads every provider a config
 # names and runs it with the plan's credentials in the environment, so only the
 # providers in the committed lock file may be declared and no `module` may name
 # a remote source.
 #
-# The homelab-tooling check-pr-secret-boundary command asserts these guards
-# statically, and the pytest suite in units/tofu/tests asserts the credential split.
+# The homelab-control check-pr-secret-boundary command asserts these guards
+# statically, and the pytest suite in packages/control/tests/tofu asserts the credential split.
 #
 # The plan is `check.yml`'s `tofu-plan` child, and `check.yml` holds the pull
 # request trigger: `check` is the one required check and needs this job, so the
 # plan's verdict reaches it through `needs` rather than sitting beside it as a
 # second required check. The job's own guard is what makes a docs-only pull
-# request cheap: no units/tofu/state/ change means no plan and no credential.
-# The homelab-tooling check-pr-secret-boundary command follows a caller into this
+# request cheap: no tofu/state/ change means no plan and no credential.
+# The homelab-control check-pr-secret-boundary command follows a caller into this
 # file, so the secret rule still polices it even though nothing here says
 # `pull_request`.
 on:
@@ -105,7 +105,7 @@ jobs:
           base=$(git merge-base "origin/$BASE_REF" HEAD)
           changed=$(git diff --name-only "$base" HEAD)
 
-          if grep -qE '^(\.github/(workflows|actions)/|mise\.toml$|mise\.lock$|units/.+/mise\.toml$|units/tooling/src/homelab/tooling/)' <<<"$changed"; then
+          if grep -qE '^(\.github/(workflows|actions)/|mise\.toml$|mise\.lock$|(packages|images|hosts|dotfiles)/.*mise\.toml$|packages/control/src/homelab/control/)' <<<"$changed"; then
             if [[ $ACTOR != "$OWNER" ]]; then
               echo "::error::this PR changes CI dispatch, task configuration or tooling code."
               echo "::error::On a pull_request event the workflow holding the token is the PR head's, so only the owner may plan a CI change."
@@ -114,8 +114,8 @@ jobs:
             echo "::notice::owner-authored CI change; the owner's review is the gate"
           fi
 
-          if ! grep -qE '^units/tofu/state/' <<<"$changed"; then
-            echo "::notice::no units/tofu/state/ changes; the plan check passes without credentials"
+          if ! grep -qE '^tofu/state/' <<<"$changed"; then
+            echo "::notice::no tofu/state/ changes; the plan check passes without credentials"
             echo "run=false" >>"$GITHUB_OUTPUT"
             exit 0
           fi
@@ -124,8 +124,8 @@ jobs:
           # OpenTofu reads `*.tf.json` as configuration too, and a provisioner
           # there is JSON that the grep below can miss entirely. JSON config has
           # no reviewed form in this repository, so its presence is the refusal.
-          if grep -qE '^units/tofu/state/.*\.tf\.json$' <<<"$changed"; then
-            echo "::error::this PR adds or changes a *.tf.json file under units/tofu/state/."
+          if grep -qE '^tofu/state/.*\.tf\.json$' <<<"$changed"; then
+            echo "::error::this PR adds or changes a *.tf.json file under tofu/state/."
             echo "::error::OpenTofu loads JSON config the executable-HCL grep cannot read; keep config in .tf."
             exit 1
           fi
@@ -135,10 +135,10 @@ jobs:
           # external data source is the whole refusal. `data` and its type are
           # two tokens and HCL may break the line between them, so the scan reads
           # each file whole (`-z`) instead of line by line.
-          exec_hits=$(grep -rlzE 'local-exec|remote-exec|provisioner|data[[:space:]]+"external"' units/tofu/state/ | tr '\0' '\n' || true)
+          exec_hits=$(grep -rlzE 'local-exec|remote-exec|provisioner|data[[:space:]]+"external"' tofu/state/ | tr '\0' '\n' || true)
           if [[ -n $exec_hits ]]; then
-            echo "::error::units/tofu/state/ contains an executable construct:"
-            grep -rnE 'local-exec|remote-exec|provisioner|data[[:space:]]*"external"' units/tofu/state/ || true
+            echo "::error::tofu/state/ contains an executable construct:"
+            grep -rnE 'local-exec|remote-exec|provisioner|data[[:space:]]*"external"' tofu/state/ || true
             echo "::error::A plan runs provider code on this runner; remove the construct (files: $exec_hits)."
             exit 1
           fi
@@ -155,7 +155,7 @@ jobs:
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
         if: steps.guard.outputs.run == 'true'
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
+        run: PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" python3 -m homelab.control.cli check-tofu-providers tofu/state
 
       # The header's claim, observed: a write with each credential must come
       # back 403. Every attempt below is chosen so that a credential which could
@@ -177,7 +177,7 @@ jobs:
           for name in CLOUDFLARE_API_TOKEN TAILSCALE_OAUTH_CLIENT_ID TAILSCALE_OAUTH_CLIENT_SECRET; do
             if [[ -z ${!name:-} ]]; then
               echo "::error::$name is absent from the cloudflare-plan environment, so nothing can be proved."
-              echo "::error::See units/hosts/server/runbook.md, \"The plan-only credentials\"."
+              echo "::error::See hosts/server/runbook.md, \"The plan-only credentials\"."
               exit 1
             fi
           done
@@ -187,7 +187,7 @@ jobs:
           zone=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             'https://api.cloudflare.com/client/v4/zones?per_page=1' | jq -r '.result[0].id // empty')
           if [[ -z $zone ]]; then
-            echo "::error::the plan token lists no zone, so it is not the read-only token units/hosts/server/runbook.md describes."
+            echo "::error::the plan token lists no zone, so it is not the read-only token hosts/server/runbook.md describes."
             exit 1
           fi
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
@@ -210,7 +210,7 @@ jobs:
             --data-urlencode "scope=$read_scopes" | jq -r '.access_token // empty')
           if [[ -z $token ]]; then
             echo "::error::the plan client cannot mint a token for '$read_scopes'."
-            echo "::error::Mint it with exactly those scopes (units/hosts/server/runbook.md, \"The plan-only credentials\")."
+            echo "::error::Mint it with exactly those scopes (hosts/server/runbook.md, \"The plan-only credentials\")."
             exit 1
           fi
           code=$(curl -s -o "$RUNNER_TEMP/acl-probe.json" -w '%{http_code}' -X POST \
@@ -259,7 +259,7 @@ jobs:
           # plan never holds TAILSCALE_OAUTH_CLIENT_*, the apply's write client.
           TAILSCALE_OAUTH_CLIENT_ID: ${{ secrets.TAILSCALE_PLAN_OAUTH_CLIENT_ID }}
           TAILSCALE_OAUTH_CLIENT_SECRET: ${{ secrets.TAILSCALE_PLAN_OAUTH_CLIENT_SECRET }}
-          # Ask that client for exactly its four read scopes (units/tofu/state/tailscale.tf).
+          # Ask that client for exactly its four read scopes (tofu/state/tailscale.tf).
           TF_VAR_tailscale_readonly: true
         run: |
           set -o pipefail
@@ -268,14 +268,14 @@ jobs:
             if [[ -z ${!name:-} ]]; then
               echo "::error::$name is absent from the cloudflare-plan environment."
               echo "::error::A silent skip would let a PR merge without a plan; provision the credentials."
-              echo "::error::See units/hosts/server/runbook.md, \"The plan-only credentials\"."
+              echo "::error::See hosts/server/runbook.md, \"The plan-only credentials\"."
               exit 1
             fi
           done
           export AWS_DEFAULT_REGION=auto
-          tofu -chdir=units/tofu/state init -input=false -no-color
+          tofu -chdir=tofu/state init -input=false -no-color
           status=0
-          tofu -chdir=units/tofu/state plan -input=false -lock=false -no-color \
+          tofu -chdir=tofu/state plan -input=false -lock=false -no-color \
             -detailed-exitcode -out=tfplan -parallelism=3 2>&1 | tee plan.txt || status=$?
           {
             echo '## tofu plan (pre-merge)'

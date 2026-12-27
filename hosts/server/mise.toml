@@ -1,0 +1,10 @@
+# Non-upstream files the server suites read: Materia components, shared policy,
+# secrets and control helpers.
+[task_config.input_groups]
+extras = [
+  "../../components/**",
+  "../../secrets/vault.yml",
+  "../../hosts/shared/**",
+  "../../packages/control/src/**",
+  "../../images/**",
+]
