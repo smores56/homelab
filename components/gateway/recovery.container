@@ -22,7 +22,7 @@ After=network-online.target systemd-tmpfiles-setup.service
 StartLimitIntervalSec=0
 
 [Container]
-Image=ghcr.io/smores56/homelab/recovery@sha256:1ddb25a0fbb57b68ddb8fa4d4b883b4278197c57e4b647efff8a4ad545e7e13c
+Image=ghcr.io/smores56/homelab/recovery@sha256:96d7457f365dc3f8fad8e4743ef9f8df6d4a08d4842db46c668808d794c0181a
 AutoUpdate=registry
 ContainerName=recovery
 Network=host

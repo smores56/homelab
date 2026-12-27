@@ -28,7 +28,7 @@
 # afterwards a resource change in websites or the gateway Caddyfile makes
 # Materia restart the lazy caddy-apply.service through RestartedBy triggers.
 #
-# The knobs exist for units/hosts/edge/tests/test_caddy_apply.py; the unit supplies none.
+# The knobs exist for hosts/edge/tests/test_caddy_apply.py; the unit supplies none.
 set -euo pipefail
 
 say() { printf 'caddy-apply: %s\n' "$*"; }
@@ -175,7 +175,7 @@ expect_redirect keyboards.sammohr.dev 301 'https://github.com/smores56/keyboards
   'answers the keyboards redirect'
 expect_redirect www.sammohr.dev 301 'https://sammohr.dev/' 'answers the apex redirect'
 # The bootstrap target is the human-interactive domain's, inside this repository;
-# units/homelab/tests/test_scope_boundary.py owns the one boundary exception.
+# packages/control/tests/architecture/test_scope_boundary.py owns the one boundary exception.
 # Here the name only answers the installer redirect rather than a page.
 expect_status bootstrap.sammohr.dev 302 'answers the installer redirect'
 expect_status mta-sts.sammohr.dev 200 'serves the MTA-STS policy' /.well-known/mta-sts.txt

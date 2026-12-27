@@ -46,7 +46,7 @@ fi
 # The other core applications off the per-port scheme, the same `--https` form as
 # the catalogue's. A Service that is a few minutes old prints "approval from an
 # admin is required" and answers nothing until the tailnet's auto-approver
-# (units/tofu/state/tailscale.tf) has taken it, so a pending advertisement is
+# (tofu/state/tailscale.tf) has taken it, so a pending advertisement is
 # not a failed one.
 if ! "$tailscale_bin" serve --bg --service=svc:immich --https=443 http://127.0.0.1:2283; then
   fail "could not advertise the Immich Service on svc:immich https/443"
