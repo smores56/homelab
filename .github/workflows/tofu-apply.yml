@@ -20,13 +20,13 @@ name: tofu-apply
 # stops after a plan when a change should not land yet.
 #
 # The same environment also holds the Tailscale OAuth client the tailnet policy
-# needs (`policy_file` scope, units/hosts/server/runbook.md, "The plan-only credentials"). It is required on
+# needs (`policy_file` scope, hosts/server/runbook.md, "The plan-only credentials"). It is required on
 # every run: the provider is configured even while `tailnet` is empty.
 on:
   push:
     branches: [main]
     paths:
-      - "units/tofu/state/**"
+      - "tofu/state/**"
       - ".github/workflows/tofu-apply.yml"
   workflow_dispatch:
     inputs:
@@ -69,7 +69,7 @@ jobs:
 
       - name: assert only locked providers and no remote module
         # guard: provider-allowlist
-        run: PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" python3 -m homelab.tooling.cli check-tofu-providers units/tofu/state
+        run: PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" python3 -m homelab.control.cli check-tofu-providers tofu/state
 
       - name: init (R2 state backend)
         env:
@@ -86,12 +86,12 @@ jobs:
             TAILSCALE_OAUTH_CLIENT_ID TAILSCALE_OAUTH_CLIENT_SECRET; do
             if [[ -z ${!name:-} ]]; then
               echo "::error::$name absent; the zone, the state backend or the tailnet policy is unreachable"
-              echo "::error::the Tailscale pair is minted per units/hosts/server/runbook.md, "The plan-only credentials""
+              echo "::error::the Tailscale pair is minted per hosts/server/runbook.md, "The plan-only credentials""
               exit 1
             fi
           done
           export AWS_DEFAULT_REGION=auto
-          tofu -chdir=units/tofu/state init -input=false -no-color
+          tofu -chdir=tofu/state init -input=false -no-color
 
       - name: plan (-detailed-exitcode)
         id: plan
@@ -113,7 +113,7 @@ jobs:
           # case below sees an empty string and reports a successful plan as an
           # error ("tofu plan failed (exit )").
           status=0
-          tofu -chdir=units/tofu/state plan -input=false -lock=false -no-color \
+          tofu -chdir=tofu/state plan -input=false -lock=false -no-color \
             -detailed-exitcode -out=tfplan -parallelism=3 | tee plan.txt || status=$?
           {
             echo '## plan'
@@ -143,7 +143,7 @@ jobs:
         # same state, so what ran above is what applies. Never auto-approve.
         run: |
           export AWS_DEFAULT_REGION=auto
-          tofu -chdir=units/tofu/state apply -input=false -no-color tfplan
+          tofu -chdir=tofu/state apply -input=false -no-color tfplan
 
       - name: explain a skipped apply
         if: steps.plan.outputs.changes == 'true' && github.event_name == 'workflow_dispatch' && inputs.plan_only == true
