@@ -3,7 +3,7 @@
 # definition out across its sysext matrix.
 #
 # Layer naming and recipes are manifest-driven: a layer lives under
-# units/hosts/laptop/state/sysext/layers/<layer>/manifest.toml, its asset is
+# hosts/laptop/layers/<layer>/manifest.toml, its asset is
 # <layer>.sysext.raw and its release stream is sysext-<layer>-latest. Each layer
 # has its own digest, `.prev` rollback copy and metadata line.
 name: publish-sysext
@@ -54,14 +54,14 @@ jobs:
             printf '::error::only laptop carries sysext layers (got %s)\n' "$HOST"
             exit 1
           fi
-          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          resolved=$("hosts/shared/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
           eval "$resolved"
           test -r "$PAYLOAD_MANIFEST" || {
             printf '::error::layer %s has no payload manifest\n' "$LAYER"
             exit 1
           }
-          "units/platform/state/sysext/check-boundary.sh" --host "$HOST" \
-            --image "units/hosts/$HOST/image/Containerfile"
+          "hosts/shared/sysext/check-boundary.sh" --host "$HOST" \
+            --image "hosts/$HOST/image/Containerfile"
       - name: resolve the current package set and compare it with the published one
         id: pair
         env:
@@ -70,15 +70,15 @@ jobs:
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
-          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          resolved=$("hosts/shared/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
           eval "$resolved"
           release_name=${RELEASE##*/}
           releasever=${release_name##*:}
           work=$RUNNER_TEMP/pair
           install -d "$work/published"
           if [[ $CLOSURE == 1 ]]; then
-            python3 "$PWD/units/platform/state/sysext/layer.py" image-packages \
-              --image "units/hosts/$HOST/image/Containerfile" >"$work/image-packages.txt"
+            python3 "$PWD/hosts/shared/sysext/layer.py" image-packages \
+              --image "hosts/$HOST/image/Containerfile" >"$work/image-packages.txt"
           fi
           if [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] && \
             grep -qE '^[[:space:]]*[^#[:space:]]' "$PACKAGES_FILE"; then
@@ -99,12 +99,12 @@ jobs:
                   args+=(--resolve --closure-dir "$(dirname -- "$(dirname -- "/repo/$PACKAGES_REL")")" \
                     --image-packages "$WORK/excluded-packages.txt")
                 fi
-                exec "/repo/units/platform/state/sysext/terra-pair.sh" "${args[@]}"'
+                exec "/repo/hosts/shared/sysext/terra-pair.sh" "${args[@]}"'
             sudo chown -R "$(id -u):$(id -g)" "$work"
           else
             : >"$work/$LAYER.nevra"
           fi
-          printf ' inputs=%s\n' "$("units/platform/state/sysext/payload-inputs.sh" --host "$HOST" --layer "$LAYER")" \
+          printf ' inputs=%s\n' "$("hosts/shared/sysext/payload-inputs.sh" --host "$HOST" --layer "$LAYER")" \
             >>"$work/$LAYER.nevra"
           changed=true
           if gh release download "$LAYER_RELEASE_TAG" --pattern "$LAYER.nevra" \
@@ -140,15 +140,15 @@ jobs:
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
-          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          resolved=$("hosts/shared/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
           eval "$resolved"
           release_name=${RELEASE##*/}
           releasever=${release_name##*:}
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work"
           if [[ $CLOSURE == 1 ]]; then
-            python3 "$PWD/units/platform/state/sysext/layer.py" image-packages \
-              --image "units/hosts/$HOST/image/Containerfile" >"$work/image-packages.txt"
+            python3 "$PWD/hosts/shared/sysext/layer.py" image-packages \
+              --image "hosts/$HOST/image/Containerfile" >"$work/image-packages.txt"
           fi
           if [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] && \
             grep -qE '^[[:space:]]*[^#[:space:]]' "$PACKAGES_FILE"; then
@@ -168,12 +168,12 @@ jobs:
                   args+=(--resolve --closure-dir "$(dirname -- "$(dirname -- "/repo/$PACKAGES_REL")")" \
                     --image-packages "$WORK/excluded-packages.txt")
                 fi
-                exec "/repo/units/platform/state/sysext/terra-pair.sh" "${args[@]}"'
+                exec "/repo/hosts/shared/sysext/terra-pair.sh" "${args[@]}"'
             sudo chown -R "$(id -u):$(id -g)" "$work"
           else
             : >"$work/$LAYER.nevra"
           fi
-          printf ' inputs=%s\n' "$("units/platform/state/sysext/payload-inputs.sh" --host "$HOST" --layer "$LAYER")" \
+          printf ' inputs=%s\n' "$("hosts/shared/sysext/payload-inputs.sh" --host "$HOST" --layer "$LAYER")" \
             >>"$work/$LAYER.nevra"
 
       - name: stage the layer's pinned releases and authored rows
@@ -183,7 +183,7 @@ jobs:
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
-          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          resolved=$("hosts/shared/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
           eval "$resolved"
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work/payload"
@@ -194,7 +194,7 @@ jobs:
                 dnf5 -y install -q cpio
                 groupadd --gid 1500 onepassword
                 groupadd --gid 1501 onepassword-mcp
-                "/repo/units/platform/state/sysext/onepassword-payload.sh" \
+                "/repo/hosts/shared/sysext/onepassword-payload.sh" \
                   --config "/repo/$SOURCE_REL/1password.env" \
                   --payload /repo/build/sysext/payload
                 payload=/repo/build/sysext/payload
@@ -209,12 +209,12 @@ jobs:
               '
           fi
           if [[ -r $SOURCE_DIR/zen.env ]]; then
-            "$GITHUB_WORKSPACE/units/platform/state/sysext/zen-payload.sh" \
+            "$GITHUB_WORKSPACE/hosts/shared/sysext/zen-payload.sh" \
               --config "$SOURCE_DIR/zen.env" --payload "$work/payload"
           fi
-          "$GITHUB_WORKSPACE/units/platform/state/sysext/stage.sh" --host "$HOST" --layer "$LAYER" --out "$work/payload"
-          "units/platform/state/sysext/check-boundary.sh" --host "$HOST" \
-            --image "units/hosts/$HOST/image/Containerfile" \
+          "$GITHUB_WORKSPACE/hosts/shared/sysext/stage.sh" --host "$HOST" --layer "$LAYER" --out "$work/payload"
+          "hosts/shared/sysext/check-boundary.sh" --host "$HOST" \
+            --image "hosts/$HOST/image/Containerfile" \
             --payload "$LAYER=$work/payload"
 
       - name: prove the payload's libraries resolve inside the host image's rootfs
@@ -224,7 +224,7 @@ jobs:
           RELEASE: ${{ vars.SYSEXT_RELEASE_IMAGE || 'quay.io/fedora/fedora-bootc:45' }}
         run: |
           set -euo pipefail
-          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          resolved=$("hosts/shared/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
           eval "$resolved"
           [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] || exit 0
           image_repo="ghcr.io/smores56/homelab/$HOST"
@@ -237,16 +237,16 @@ jobs:
           done
           payload=$GITHUB_WORKSPACE/build/sysext/payload
           closure_payload=''
-          closure_layer=$("units/platform/state/sysext/layer.py" closure --repo "$PWD" --host "$HOST")
+          closure_layer=$("hosts/shared/sysext/layer.py" closure --repo "$PWD" --host "$HOST")
           if [[ -n $closure_layer && "$closure_layer" != "$LAYER" ]]; then
-            closure_resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$closure_layer")
+            closure_resolved=$("hosts/shared/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$closure_layer")
             eval "$closure_resolved"
             if [[ -n $PACKAGES_FILE && -r $PACKAGES_FILE ]] && \
               grep -qE '^[[:space:]]*[^#[:space:]]' "$PACKAGES_FILE"; then
               closure_work=$RUNNER_TEMP/closure-work
               install -d "$closure_work"
-              python3 "$PWD/units/platform/state/sysext/layer.py" image-packages \
-                --image "units/hosts/$HOST/image/Containerfile" >"$closure_work/image-packages.txt"
+              python3 "$PWD/hosts/shared/sysext/layer.py" image-packages \
+                --image "hosts/$HOST/image/Containerfile" >"$closure_work/image-packages.txt"
               packages_rel=$(realpath --relative-to="$PWD" "$PACKAGES_FILE")
               release_name=${RELEASE##*/}
               releasever=${release_name##*:}
@@ -258,7 +258,7 @@ jobs:
                   rpm -qa --qf "%{NAME}\n" | LC_ALL=C sort -u >"$WORK/base-packages.txt"
                   LC_ALL=C sort -u "$WORK/image-packages.txt" "$WORK/base-packages.txt" \
                     >"$WORK/excluded-packages.txt"
-                  exec "/repo/units/platform/state/sysext/terra-pair.sh" \
+                  exec "/repo/hosts/shared/sysext/terra-pair.sh" \
                     --releasever "$RELEASEVER" --arch "$ARCH" \
                     --packages "/repo/$PACKAGES_REL" \
                     --payload "$WORK/payload" --nevra "$WORK/closure.nevra" \
@@ -315,14 +315,14 @@ jobs:
         run: |
           set -euo pipefail
           trap 'code=$?; printf "::error::publish failed at line %s with %s\n" "$LINENO" "$code"; exit $code' ERR
-          resolved=$("units/platform/state/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
+          resolved=$("hosts/shared/sysext/layer.py" resolve --repo "$PWD" --host "$HOST" --layer "$LAYER")
           eval "$resolved"
           umask 077
           work=$GITHUB_WORKSPACE/build/sysext
           install -d "$work"
           policy=$RUNNER_TEMP/policy
           set +e
-          sudo "units/platform/state/sysext/build.sh" --host "$HOST" --layer "$LAYER" \
+          sudo "hosts/shared/sysext/build.sh" --host "$HOST" --layer "$LAYER" \
             --source "$work/payload" --out "$work" \
             --release-image "$RELEASE" \
             --file-contexts "$policy/file_contexts" \
