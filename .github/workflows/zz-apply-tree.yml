@@ -25,7 +25,7 @@ jobs:
           rm -rf /tmp/bundle
           mkdir -p /tmp/bundle
           cp .zz-tree/* /tmp/bundle/
-          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          rm -rf units hosts.toml .zz-tree
           cat /tmp/bundle/chunk-* | base64 -d | tar xzf - -C .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
