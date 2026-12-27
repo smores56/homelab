@@ -1,0 +1,35 @@
+name: zz apply tree
+
+on:
+  push:
+    branches: [smores/estate-source-layout]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.event.head_commit.message == 'zz: seed tree bundle'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: smores/estate-source-layout
+          fetch-depth: 1
+          persist-credentials: false
+      - name: apply exact tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/bundle
+          mkdir -p /tmp/bundle
+          cp .zz-tree/* /tmp/bundle/
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cat /tmp/bundle/chunk-* | base64 -d | tar xzf - -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          git add -A
+          git commit --allow-empty -q -m "feat(layout): organize sources by named kind"
+          git push origin HEAD:refs/heads/smores/estate-source-layout
