@@ -66,8 +66,8 @@ jobs:
             schedule) select=(--schedule) ;;
             *) select=(--changed "$BEFORE" "$SHA") ;;
           esac
-          PYTHONPATH="$GITHUB_WORKSPACE/units/boot-helper/src:$GITHUB_WORKSPACE/units/tooling/src" \
-            python3 -m homelab.tooling.cli plan-publish "${select[@]}" \
+          PYTHONPATH="$GITHUB_WORKSPACE/packages/boot/src:$GITHUB_WORKSPACE/packages/control/src" \
+            python3 -m homelab.control.cli plan-publish "${select[@]}" \
               --github-output >>"$GITHUB_OUTPUT"
 
   publish-base:
@@ -146,9 +146,9 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
-          tooling_path="$GITHUB_WORKSPACE/units/tooling/src:$GITHUB_WORKSPACE/units/boot-helper/src"
+          tooling_path="$GITHUB_WORKSPACE/packages/control/src:$GITHUB_WORKSPACE/packages/boot/src"
           built=$(PYTHONPATH="$tooling_path" python3 -c \
-            'from homelab.tooling._catalog import PUBLISH_PLAN_ORDER; print(" ".join(PUBLISH_PLAN_ORDER))')
+            'from homelab.control.inventory._catalog import PUBLISH_PLAN_ORDER; print(" ".join(PUBLISH_PLAN_ORDER))')
           : >"$RUNNER_TEMP/digests.txt"
           for name in $built; do
             digest=$(skopeo inspect --creds "${ACTOR}:${GH_TOKEN}" \
@@ -157,7 +157,7 @@ jobs:
           done
           python3 -c 'import json,sys; print(json.dumps({line.split()[0]: line.split()[1] for line in open(sys.argv[1])}))' \
             "$RUNNER_TEMP/digests.txt" >"$RUNNER_TEMP/image-digests.json"
-          PYTHONPATH="$tooling_path" python3 -m homelab.tooling.cli state render \
+          PYTHONPATH="$tooling_path" python3 -m homelab.control.cli state render \
             --output "$RUNNER_TEMP/rendered-state" \
             --image-digests "$RUNNER_TEMP/image-digests.json" \
             --require-digests
@@ -171,11 +171,11 @@ jobs:
       - name: verify rendered state against the native contract suite
         env:
           HOMELAB_STATE_ROOT: ${{ runner.temp }}/rendered-state
-          PYTHONPATH: ${{ github.workspace }}/units/tooling/src:${{ github.workspace }}/units/boot-helper/src
+          PYTHONPATH: ${{ github.workspace }}/packages/control/src:${{ github.workspace }}/packages/boot/src
         run: |
           set -euo pipefail
           mise exec -- uv run --locked --all-packages --with pytest-xdist==3.9.0 \
-            pytest -q units/materia/tests
+            pytest -q packages/control/tests/materia
       - name: publish the rendered state repository at the branch root
         env:
           GH_TOKEN: ${{ github.token }}
