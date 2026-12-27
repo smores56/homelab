@@ -1,5 +1,0 @@
-# Group task configuration: cascade the shared `[test]` task table into every
-# source config root beneath this directory.
-[task_config]
-cascade = true
-includes = ["../hosts/shared/mise-tasks.toml"]
