@@ -1,35 +1,55 @@
 # Root mise configuration for the homelab workspace. Workspace projects are the
-# uv workspace members under packages/, hosts/, images/ and dotfiles/engine;
-# mise infers the project graph and edges from the root uv workspace. Shared
-# test defaults use the locked workspace run and own every canonical source
-# pattern; source configs may add only non-upstream extra inputs through the
-# `extras` input group.
+# source config roots derived from source metadata; mise infers the project graph
+# and edges from the root uv workspace. The generated sections come from
+# `mise run workspace:sync`; `workspace sync --check` fails on drift.
 min_version = "2026.12.13"
 monorepo_root = true
 
 [monorepo]
-config_roots = ["packages/*", "images/*", "hosts/*", "dotfiles/*"]
 lockfile = true
 affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
+# >>> workspace sync: config_roots
+config_roots = [
+  "dotfiles/engine",
+  "hosts/edge",
+  "hosts/laptop",
+  "hosts/server",
+  "hosts/tang",
+  "images/recovery",
+  "packages/boot",
+  "packages/control",
+  "packages/proxy",
+  "packages/sdlc",
+  "packages/testing",
+]
+# <<< workspace sync: config_roots
 
-# Root-relative shared inputs resolve at every unit depth through input groups.
-# `workspace` keeps uv.lock visible to mise's per-member affected selection;
-# `test_config` covers the root and shared unit task configs; `extras` is the
-# empty root default each unit config may override.
+# >>> workspace sync: task_config
 [task_config]
 cascade = true
+includes = [
+  "hosts/shared/mise-tasks.toml",
+]
 
 [task_config.input_groups]
-workspace = ["pyproject.toml", "uv.lock"]
-test_config = ["mise.toml", "packages/mise.toml", "images/mise.toml", "hosts/mise.toml", "dotfiles/mise.toml", "hosts/shared/mise-tasks.toml"]
+workspace = [
+  "pyproject.toml",
+  "uv.lock",
+]
+test_config = [
+  "hosts/shared/mise-tasks.toml",
+  "mise.toml",
+]
 extras = []
+# <<< workspace sync: task_config
 
 # Every source's `test` task comes from the shared
-# `hosts/shared/mise-tasks.toml` include and inherits these defaults; source
-# configs must not override task fields or add sources outside
+# `hosts/shared/mise-tasks.toml` include cascaded from root; source configs must
+# not override task fields or add sources outside
 # `task_config.input_groups.extras`.
 [monorepo.task_defaults.test]
 run = "uv run --locked --all-packages --with pytest-xdist==3.9.0 pytest -n 4 tests"
+# >>> workspace sync: test_sources
 sources = [
   "src/**",
   "tests/**",
@@ -53,6 +73,7 @@ sources = [
   "@group:extras",
   "!@gitignore",
 ]
+# <<< workspace sync: test_sources
 outputs = []
 cache = { enabled = true }
 
@@ -79,9 +100,24 @@ shellcheck = "0.11.0"
 # install-ci-tools, so a workflow edit is validated on both.
 actionlint = "1.7.12"
 
+# The shared `[test]` table is loaded at root so it cascades into every project
+# config root; hide the root copy because the root owns no test suite, and keep
+# affected selection from trying to run pytest at the workspace root.
+[tasks.test]
+hide = true
+run = "true"
+
 [tasks.sync]
 description = "Sync the locked uv workspace environment"
 run = "uv sync --locked --all-packages"
+
+[tasks."workspace:sync"]
+description = "Regenerate workspace settings and lockfile from source metadata"
+run = '''
+set -eu
+uv run --locked --all-packages homelab-control workspace sync
+uv lock
+'''
 
 # The one gate entry point shared by pre-push and CI. It runs the focused
 # lint/format checks and retained guards first so they fail fast, then the
@@ -199,6 +235,7 @@ for host in server edge laptop tang; do
   uv run --locked --all-packages homelab-control build-check "$host"
 done
 uv run --locked --all-packages homelab-control state check
+uv run --locked --all-packages homelab-control workspace sync --check
 uv run --locked --all-packages homelab-control change-impact --check
 uv run --locked --all-packages pytest \
   packages/control/tests/architecture/test_workspace_dependencies.py \

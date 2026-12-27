@@ -13,9 +13,22 @@ module-name = "homelab.laptop"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-control", "homelab-testing"]
+dev = ["homelab-control"]
 
+[tool.homelab.workspace]
+test_inputs = [
+  "../../.github/workflows/publish-sysext.yml",
+  "../../.github/workflows/publish.yml",
+  "../../.github/workflows/publish-bootc.yml",
+  "../../components/**",
+  "../../secrets/vault.yml",
+  "../../hosts/shared/**",
+  "../../dotfiles/**",
+  "../../packages/control/src/**",
+]
+
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
 homelab-boot = { workspace = true }
 homelab-control = { workspace = true }
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources

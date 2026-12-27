@@ -13,8 +13,12 @@ module-name = "homelab.tang"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-control", "homelab-testing"]
+dev = ["homelab-control"]
 
+[tool.homelab.workspace]
+test_inputs = []
+
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
 homelab-control = { workspace = true }
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources

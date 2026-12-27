@@ -166,16 +166,6 @@ name = "homelab-boot"
 version = "0.0.1"
 source = { editable = "packages/boot" }
 
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-testing" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-testing", editable = "packages/testing" }]
-
 [[package]]
 name = "homelab-control"
 version = "0.0.1"
@@ -184,31 +174,13 @@ dependencies = [
     { name = "homelab-boot" },
 ]
 
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-testing" },
-]
-
 [package.metadata]
 requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-dotfiles"
 version = "0.0.1"
 source = { editable = "dotfiles/engine" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-testing" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-edge"
@@ -221,17 +193,13 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "homelab-control" },
-    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "homelab-control", editable = "packages/control" },
-    { name = "homelab-testing", editable = "packages/testing" },
-]
+dev = [{ name = "homelab-control", editable = "packages/control" }]
 
 [[package]]
 name = "homelab-laptop"
@@ -244,32 +212,18 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "homelab-control" },
-    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "homelab-control", editable = "packages/control" },
-    { name = "homelab-testing", editable = "packages/testing" },
-]
+dev = [{ name = "homelab-control", editable = "packages/control" }]
 
 [[package]]
 name = "homelab-proxy"
 version = "0.0.1"
 source = { editable = "packages/proxy" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-testing" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-recovery"
@@ -284,7 +238,6 @@ dependencies = [
 dev = [
     { name = "homelab-boot" },
     { name = "homelab-control" },
-    { name = "homelab-testing" },
     { name = "zxcvbn" },
 ]
 
@@ -298,7 +251,6 @@ requires-dist = [
 dev = [
     { name = "homelab-boot", editable = "packages/boot" },
     { name = "homelab-control", editable = "packages/control" },
-    { name = "homelab-testing", editable = "packages/testing" },
     { name = "zxcvbn", specifier = "==4.5.0" },
 ]
 
@@ -306,16 +258,6 @@ dev = [
 name = "homelab-sdlc"
 version = "0.0.1"
 source = { editable = "packages/sdlc" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "homelab-testing" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "homelab-testing", editable = "packages/testing" }]
 
 [[package]]
 name = "homelab-server"
@@ -328,17 +270,13 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "homelab-control" },
-    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 requires-dist = [{ name = "homelab-boot", editable = "packages/boot" }]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "homelab-control", editable = "packages/control" },
-    { name = "homelab-testing", editable = "packages/testing" },
-]
+dev = [{ name = "homelab-control", editable = "packages/control" }]
 
 [[package]]
 name = "homelab-tang"
@@ -348,16 +286,12 @@ source = { editable = "hosts/tang" }
 [package.dev-dependencies]
 dev = [
     { name = "homelab-control" },
-    { name = "homelab-testing" },
 ]
 
 [package.metadata]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "homelab-control", editable = "packages/control" },
-    { name = "homelab-testing", editable = "packages/testing" },
-]
+dev = [{ name = "homelab-control", editable = "packages/control" }]
 
 [[package]]
 name = "homelab-testing"

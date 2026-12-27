@@ -15,3 +15,11 @@ build-backend = "uv_build"
 module-name = "homelab.testing"
 namespace = true
 
+[tool.homelab.workspace]
+test_inputs = [
+  "../../pyproject.toml",
+]
+
+# >>> workspace sync: uv_sources
+[tool.uv.sources]
+# <<< workspace sync: uv_sources

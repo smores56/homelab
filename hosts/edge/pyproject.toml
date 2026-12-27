@@ -13,9 +13,20 @@ module-name = "homelab.edge"
 namespace = true
 
 [dependency-groups]
-dev = ["homelab-control", "homelab-testing"]
+dev = ["homelab-control"]
 
+[tool.homelab.workspace]
+test_inputs = [
+  "../../components/gateway/**",
+  "../../hosts/shared/**",
+  "../../tofu/state/tailscale.tf",
+  "README.md",
+  "runbook.md",
+  "../../secrets/vault.yml",
+]
+
+# >>> workspace sync: uv_sources
 [tool.uv.sources]
 homelab-boot = { workspace = true }
 homelab-control = { workspace = true }
-homelab-testing = { workspace = true }
+# <<< workspace sync: uv_sources

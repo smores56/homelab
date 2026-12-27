@@ -6,7 +6,7 @@ is `homelab-control`, imported from the implicit namespace package under
 `src/homelab/control/`.
 
 - `inventory/` holds read-only parsers and models (catalog, secrets, scope,
-  change impact, Materia source and tofu state).
+  workspace, change impact, Materia source and tofu state).
 - `render/` holds the pure state renderer and declarative backup generator.
 - `release/` holds CI planning, tools, image publishing and pin refresh.
 - `verify/` holds build, plane-graph, notify, action-pin, secret-boundary and

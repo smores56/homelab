@@ -21,7 +21,9 @@ SHIM_COMMANDS = {
 }
 
 
-def test_pyproject_declares_package_console_entrypoints_and_dev_dependency(user_unit: Path) -> None:
+def test_pyproject_declares_package_console_entrypoints_and_workspace_metadata(
+    user_unit: Path,
+) -> None:
     manifest = tomllib.loads((user_unit / "pyproject.toml").read_text(encoding="utf-8"))
     assert manifest["project"]["name"] == "homelab-dotfiles"
     scripts = manifest["project"]["scripts"]
@@ -37,8 +39,9 @@ def test_pyproject_declares_package_console_entrypoints_and_dev_dependency(user_
     }
     for name, target in expected_targets.items():
         assert scripts[name] == target
-    assert "homelab-testing" in manifest["dependency-groups"]["dev"]
-    assert manifest["tool"]["uv"]["sources"]["homelab-testing"] == {"workspace": True}
+    assert "dependency-groups" not in manifest
+    assert "homelab-testing" not in manifest["tool"]["uv"]["sources"]
+    assert manifest["tool"]["homelab"]["workspace"]["test_inputs"]
 
 
 @pytest.mark.parametrize(("filename", "command"), sorted(SHIM_COMMANDS.items()))

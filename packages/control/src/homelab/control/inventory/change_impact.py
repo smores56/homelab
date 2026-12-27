@@ -54,6 +54,7 @@ PUBLISH_TOOLING = frozenset(
         "cli/__init__.py",
         "cli/__main__.py",
         "cli/state_command.py",
+        "inventory/workspace.py",
     }
 )
 KNOWN_ROOT_FILES = frozenset(
@@ -72,6 +73,7 @@ KNOWN_ROOT_FILES = frozenset(
         "uv.lock",
         "mise.toml",
         "mise.lock",
+        "workspace.toml",
         "hosts/shared/mise-tasks.toml",
         "packages/ruff.toml",
     }

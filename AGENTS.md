@@ -10,7 +10,9 @@ plus `secrets/`, `tofu/state/` and `docs/`. Each kind carries only its own
 metadata: `hosts/<role>/host.toml` (`role`, `hostname`),
 `components/<name>/component.toml` (`Hosts` plus manifest inputs),
 `images/catalog.toml` (the single image table), and each workspace package's
-`pyproject.toml`.
+`pyproject.toml` (including `[tool.homelab.workspace] test_inputs` for its
+shared-workspace test inputs). Run `mise run workspace:sync` after adding or
+moving a source; `workspace sync --check` guards generated drift.
 
 Source identity, the named layout, ownership and the workspace rules are stated
 once in [`docs/conventions.md`](docs/conventions.md#named-source-layout) and

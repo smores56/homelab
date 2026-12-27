@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-from homelab.control.inventory import _catalog
+from homelab.control.inventory import _catalog, workspace
 from homelab.control.inventory._core import die, load_shell_env, repo_root, run_command
 from homelab.control.inventory._publish import (
     HOSTS,
@@ -178,21 +179,40 @@ def _required_build_args(containerfile: Path) -> tuple[str, ...]:
     return tuple(names)
 
 
-def _stage_context(repo: Path, destination: Path) -> None:
+def _stage_context(repo: Path, destination: Path, dockerfile: str) -> None:
     for name in ("pyproject.toml", "uv.lock", ".containerignore", ".dockerignore"):
         source = repo / name
         if source.is_file():
             shutil.copy2(source, destination / name)
-    for name in ("hosts", "images", "packages", "components"):
-        source = repo / name
-        if not source.is_dir():
-            raise DerivationError(f"{source} is missing")
-        shutil.copytree(
-            source,
-            destination / name,
-            symlinks=True,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"),
-        )
+    candidates: list[tuple[Path, Path]] = []
+    for token in workspace.build_context_sources(repo, dockerfile):
+        clean = token.rstrip("/")
+        if any(char in clean for char in "*?["):
+            matches = [Path(match) for match in sorted(glob.glob(str(repo / clean)))]
+        else:
+            matches = [repo / clean]
+        for source in matches:
+            if source.exists() or source.is_symlink():
+                candidates.append((source, source.relative_to(repo)))
+    staged_dirs: list[Path] = []
+    for source, relative in sorted(candidates, key=lambda item: (len(item[1].parts), str(item[1]))):
+        if any(relative == parent or parent in relative.parents for parent in staged_dirs):
+            continue
+        target = destination / relative
+        if source.is_dir() and not source.is_symlink():
+            shutil.copytree(
+                source,
+                target,
+                symlinks=True,
+                dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache"),
+            )
+            staged_dirs.append(relative)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists() or target.is_symlink():
+                target.unlink()
+            shutil.copy2(source, target, follow_symlinks=False)
 
 
 def _build_image_impl(args: list[str]) -> int:
@@ -324,8 +344,8 @@ def _build_image_impl(args: list[str]) -> int:
     try:
         context_dir = Path(temp_context.name)
         try:
-            _stage_context(repo, context_dir)
-        except (OSError, DerivationError) as exc:
+            _stage_context(repo, context_dir, containerfile_rel)
+        except (OSError, DerivationError, workspace.WorkspaceError) as exc:
             die("build-image", f"cannot stage the build context: {exc}", 1)
         command.extend(["-f", str(containerfile), "-t", image, str(context_dir)])
         proc = subprocess.run(command, check=False)

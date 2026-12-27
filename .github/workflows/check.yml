@@ -320,6 +320,7 @@ jobs:
           mise exec -- uv run --locked --all-packages homelab-control check-sops-drift
           mise exec -- uv run --locked --all-packages homelab-control check-plane-graph
           mise exec -- uv run --locked --all-packages homelab-control check-notify
+          mise exec -- uv run --locked --all-packages homelab-control workspace sync --check
           for host in server edge laptop tang; do
             mise exec -- uv run --locked --all-packages homelab-control build-check "$host"
           done

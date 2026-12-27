@@ -113,10 +113,10 @@ def test_profiles_and_targets_live_in_dotfiles_tree(dotfiles_group: Path, repo_r
         assert config.parent != home and not config.is_relative_to(home), name
 
     project = load_toml(repo_root / "pyproject.toml")
-    excludes = set(project["tool"]["uv"]["workspace"]["exclude"])
-    assert "dotfiles/profiles" in excludes
-    assert "dotfiles/targets" in excludes
-    assert "hosts/shared" in excludes
+    members = set(project["tool"]["uv"]["workspace"]["members"])
+    assert "dotfiles/engine" in members
+    assert not {"dotfiles/profiles", "dotfiles/targets", "hosts/shared"} & members
+    assert not any("*" in member for member in members)
 
     work_home = profile_home(dotfiles_group, "work")
     assert (work_home / ".agents/skills/claude-bg/SKILL.md").is_file()
