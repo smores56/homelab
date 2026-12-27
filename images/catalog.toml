@@ -1,0 +1,111 @@
+# One image table for the homelab estate. `homelab-control` reads this file for
+# the image catalog, publish planning, Quadlet rendering and state digest pinning.
+# Built rows keep their Containerfile under images/<name>/.
+
+app_repo = "ghcr.io/smores56/homelab"
+publish_plan_order = ["ffsclient", "github-capture", "recovery"]
+
+[[images]]
+name = "immich-server"
+plane = "app"
+upstream = "ghcr.io/immich-app/immich-server:release"
+
+[[images]]
+name = "immich-machine-learning"
+plane = "app"
+upstream = "ghcr.io/immich-app/immich-machine-learning:release"
+
+[[images]]
+name = "immich-postgres"
+plane = "app"
+upstream = "ghcr.io/immich-app/postgres:17-vectorchord1.5.0"
+
+[[images]]
+name = "immich-valkey"
+plane = "app"
+upstream = "docker.io/valkey/valkey:latest"
+
+[[images]]
+name = "opdshelf"
+plane = "app"
+upstream = "docker.io/koalilla/opds-server:latest"
+
+[[images]]
+name = "beszel"
+plane = "app"
+upstream = "docker.io/henrygd/beszel:latest"
+
+[[images]]
+name = "beszel-agent"
+plane = "app"
+upstream = "docker.io/henrygd/beszel-agent:alpine"
+
+[[images]]
+name = "syncthing"
+plane = "app"
+upstream = "docker.io/syncthing/syncthing:latest"
+
+[[images]]
+name = "stremio"
+plane = "app"
+upstream = "docker.io/stremio/server:latest"
+
+[[images]]
+name = "navidrome"
+plane = "app"
+upstream = "docker.io/navidrome/navidrome:latest"
+
+[[images]]
+name = "resticprofile"
+plane = "app"
+upstream = "docker.io/creativeprojects/resticprofile:0.35.0"
+
+[[images]]
+name = "agentgateway"
+plane = "app"
+upstream = "cr.agentgateway.dev/agentgateway@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695"
+
+[[images]]
+name = "wolfi-base"
+plane = "app"
+upstream = "cgr.dev/chainguard/wolfi-base:latest"
+
+[[images]]
+name = "browser"
+plane = "app"
+upstream = "docker.io/zenika/alpine-chrome:latest"
+
+[[images]]
+name = "warpgate"
+plane = "app"
+upstream = "ghcr.io/warp-tech/warpgate@sha256:0105e9c3ff9ed2d65a064973410db578eeeead7fb756e3a38f9dbb01e5f6ef5b"
+
+[[images]]
+name = "agent-model"
+plane = "app"
+upstream = "ghcr.io/ggml-org/llama.cpp:server-cuda"
+
+[[images]]
+name = "ffsclient"
+plane = "app"
+built = "images/ffsclient/Containerfile"
+
+[[images]]
+name = "github-capture"
+plane = "app"
+built = "images/github-capture/Containerfile"
+
+[[images]]
+name = "caddy"
+plane = "app"
+upstream = "docker.io/library/caddy:2"
+
+[[images]]
+name = "recovery"
+plane = "app"
+built = "images/recovery/Containerfile"
+
+[[images]]
+name = "zot"
+plane = "infra"
+upstream = "ghcr.io/project-zot/zot:latest"

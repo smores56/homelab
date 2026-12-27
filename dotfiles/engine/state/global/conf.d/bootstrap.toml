@@ -1,0 +1,101 @@
+# What `mise bootstrap` adds to the tools and dotfiles. Scripts and tasks find
+# the checkout the way dotfiles.root does: the config dir is a link into it.
+
+# fish plugins at pinned commits, loaded by the repo's conf.d/90-config.fish:
+# pure v4.19.4, async-prompt v1.3.0, done 1.21.1.
+[bootstrap.repos]
+"~/.local/share/fish-plugins/pure" = { url = "https://github.com/pure-fish/pure.git", ref = "1e1d7624325a54f09bafcabea1a3d129a4f1c17f" }
+"~/.local/share/fish-plugins/async-prompt" = { url = "https://github.com/acomagu/fish-async-prompt.git", ref = "b90e8a8c6d1634d8f04f1532b164b99530445159" }
+"~/.local/share/fish-plugins/done" = { url = "https://github.com/franciscolourenco/done.git", ref = "998ad4f5fc9cee36c09840a7e635b56428e554f9" }
+# The base16 schemes `theme` offers, at a pinned commit of their spec-0.11 branch.
+"~/.local/share/tinted-theming/schemes" = { url = "https://github.com/tinted-theming/schemes.git", ref = "6f92e2d42f1ecff784a7a7b2e1dc9da00a97b8b6" }
+
+# mise loads only common plus the profile fragments named by the local env
+# selection in miserc.local.toml (or MISE_ENV/-E). Preflight rejects unknown,
+# missing or conflicting selections before dotfiles or user dirs are touched.
+[bootstrap.hooks.pre-dotfiles]
+description = "preflight the selected dotfile profiles, install the user dirs, unlink the old fish config"
+run = '''
+# `theme` re-renders only its own files and needs none of this.
+[ -z "${DOTFILES_THEME_SWAP:-}" ] || exit 0
+checkout="{{ mise_config_dir | canonicalize | dirname }}"
+group_root=$(CDPATH='' cd -- "$checkout/../.." && pwd -P)
+common_home="$group_root/profiles/common/home"
+# Git checkouts can arrive without executable bits on scripts created by tooling;
+# restore modes from the shebang so symlinked payloads and engine helpers execute.
+for root in "$group_root/profiles" "$group_root/targets"; do
+    [ -d "$root" ] || continue
+    find "$root" -type f -path '*/home/*' -print |
+        while IFS= read -r script; do
+            if [ "$(head -c 2 "$script" 2>/dev/null || true)" = "#!" ]; then
+                chmod 0755 "$script" || exit 1
+            fi
+        done || exit 1
+done
+if [ -d "$group_root/engine/state/scripts" ]; then
+    find "$group_root/engine/state/scripts" -type f -name '*.sh' -print |
+        while IFS= read -r script; do
+            if [ "$(head -c 2 "$script" 2>/dev/null || true)" = "#!" ]; then
+                chmod 0755 "$script" || exit 1
+            fi
+        done || exit 1
+fi
+# The repo's fish startup moved to conf.d; unlink the old link before mise shell
+# activation writes its own config.fish. Remove our own link or a dangling one,
+# never another checkout's live file.
+fish_cfg="$HOME/.config/fish/config.fish"
+if [ -L "$fish_cfg" ]; then
+    fish_target=$(readlink "$fish_cfg")
+    if [ "$fish_target" = "$common_home/.config/fish/config.fish" ] ||
+        [ ! -e "$fish_target" ] ||
+        [ "$fish_target" -ef "$common_home/.config/fish/config.fish" ]; then
+        rm -f "$fish_cfg"
+    fi
+fi
+sh "$checkout/scripts/detect-envs.sh" --check "{{ mise_env | default(value=[]) | join(sep=",") }}" || exit 1
+DOTFILES_ENVS="{{ mise_env | default(value=[]) | join(sep=",") }}" \
+    sh "$checkout/scripts/install-user-dirs.sh"
+'''
+
+# Any apply that gets this far succeeded, so the failure the 15-minute owner
+# job left for the prompt is stale. The fetch job writes it.
+[bootstrap.hooks.post-dotfiles]
+description = "clear the failed unattended apply marker and reload AeroSpace"
+run = '''
+[ -z "${DOTFILES_THEME_SWAP:-}" ] || exit 0
+rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-apply.failed"
+if command -v aerospace >/dev/null 2>&1; then aerospace reload-config || printf 'aerospace reload-config failed\n' >&2; fi
+'''
+
+# Runs only at the end of a full bootstrap (`--only` skips it, `--skip` of other
+# parts does not), which is what delivers what the fetch job flagged.
+[bootstrap.hooks.final]
+description = "set a first color scheme and clear the failure marker"
+run = '''
+# A first bootstrap rendered the themed files unthemed; the schemes clone exists
+# now, unless --only skipped it.
+[ ! -d "$HOME/.local/share/tinted-theming/schemes" ] || "$HOME/.local/bin/theme" ensure
+rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles-apply.failed"
+'''
+
+[tasks.bootstrap]
+description = "Install the pieces mise does not manage declaratively"
+depends = [
+  "build:cbonsai",
+  "build:yubikey-touch-detector",
+  "install:zjstatus",
+]
+dir = "{{ mise_config_dir | canonicalize | dirname }}"
+run = "sh scripts/bootstrap-task.sh"
+
+[tasks."build:cbonsai"]
+description = "Build cbonsai from the pinned upstream source"
+run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" run cbonsai-build'
+
+[tasks."build:yubikey-touch-detector"]
+description = "Install the YubiKey touch detector from the pinned upstream release or patched source"
+run = 'MISE_ENV=build mise -C "{{ mise_config_dir | canonicalize | dirname }}" run yubikey-touch-detector-build'
+
+[tasks."install:zjstatus"]
+description = "Install the pinned zjstatus status-bar plugin"
+run = 'sh "{{ mise_config_dir | canonicalize | dirname }}/scripts/install-zjstatus.sh"'

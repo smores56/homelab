@@ -1,8 +1,0 @@
-# Non-upstream files this unit's suites read: platform renderer inputs and host
-# image fragments.
-[task_config.input_groups]
-extras = [
-  "../../units/hosts/**",
-  "../../units/platform/**",
-  "../../units/tooling/src/**",
-]

@@ -4,7 +4,7 @@ The pool `tank` has three lifecycle roots: `tank/raw` at `/var/srv` (the
 datasource tree), `tank/state` at `/var/lib/state` (service state) and
 `tank/cache` at `/var/lib/cache` (rebuildable data). A `raw/<group>`,
 `state/<service>` or `cache/<tree>` is a directory inside its root, not a
-dataset of its own. `units/boot-helper/src/homelab/boot_helper/storage.py` is
+dataset of its own. `packages/boot/src/homelab/boot/storage.py` is
 the single table naming every dataset and state path, its mountpoint, owner,
 mode and restore service. Its `service_paths` table names the stable
 snapshot paths (`/raw/...`, `/state/...`) each Restic service walks; a cache
@@ -83,13 +83,13 @@ paths a unit or script may write that are neither a dataset nor a restore unit.
 
 ## Enforcement
 
-`homelab-tooling storage-layout dataset_mount_findings <component-dir>` derives
+`homelab-control storage-layout dataset_mount_findings <component-dir>` derives
 every dataset path from the table and fails a Quadlet under
 `components/` that mounts an immutable dataset read-write,
 mounts a `/srv` path no dataset row covers, names an unclean source path, or
 hides a volume in `PodmanArgs=` where the table cannot see it.
-`units/hosts/server/tests/test_quadlets.py` and
-`units/tooling/tests/test_storage_checks.py` run those checks against the real
+`hosts/server/tests/test_quadlets.py` and
+`packages/control/tests/test_storage_checks.py` run those checks against the real
 component tree and fixtures.
 
 A writable mount is an access proxy, not a proof of content: the layout column

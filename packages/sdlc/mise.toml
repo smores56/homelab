@@ -1,0 +1,8 @@
+# Non-upstream files the SDLC suite reads: the installed dotfiles launcher and
+# skill payloads it documents.
+[task_config.input_groups]
+extras = [
+  "../../dotfiles/profiles/common/**",
+  "../../dotfiles/profiles/personal/**",
+  "../../dotfiles/engine/state/global/conf.d/**",
+]

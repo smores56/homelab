@@ -1,0 +1,9 @@
+# Non-upstream files the recovery suites read: docs, the public ciphertext
+# resource and the shared vault metadata.
+[task_config.input_groups]
+extras = [
+  "README.md",
+  "../../docs/recovery-kit.md",
+  "../../components/gateway/**",
+  "../../secrets/vault.yml",
+]

@@ -1,0 +1,16 @@
+# Non-upstream files the control suites read: hooks, workflows, docs, every
+# source tree and the shared policy/data files.
+[task_config.input_groups]
+extras = [
+  "../../.githooks/**",
+  "../../.github/**",
+  "../../docs/**",
+  "../../components/**",
+  "../../secrets/**",
+  "../../hosts/**",
+  "../../images/**",
+  "../../dotfiles/**",
+  "../../tofu/**",
+  "../../packages/boot/**",
+  "../../packages/sdlc/**",
+]

@@ -1,0 +1,12 @@
+# The edge tests read the native Materia gateway component content, the host
+# runbook (path-table anchors and page-key staging), shared policy and the
+# tofu ACL file for trigger guards.
+[task_config.input_groups]
+extras = [
+  "../../components/gateway/**",
+  "../../hosts/shared/**",
+  "../../tofu/state/tailscale.tf",
+  "README.md",
+  "runbook.md",
+  "../../secrets/vault.yml",
+]

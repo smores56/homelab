@@ -1,0 +1,5 @@
+# The testing plugin tests read the root uv workspace manifest.
+[task_config.input_groups]
+extras = [
+  "../../pyproject.toml",
+]

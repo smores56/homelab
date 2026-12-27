@@ -1,0 +1,485 @@
+"""Server host service commands migrated from hosts/server/boot/scripts.
+
+The command names and the environment variables they read are the boot contract
+the systemd units and the host checks already name.  The installed entry points
+under /usr/libexec are tiny image shims that exec this module through
+``python3 -m homelab.boot.cli``.
+"""
+
+from __future__ import annotations
+
+import grp
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ASSISTANT_UID = 967
+ASSISTANT_GID = 967
+
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(name) or default
+
+
+def _nonempty_file(path: str | os.PathLike[str]) -> bool:
+    try:
+        return os.path.isfile(path) and os.path.getsize(path) > 0
+    except OSError:
+        return False
+
+
+def _run(
+    argv: list[str],
+    *,
+    env: dict[str, str] | None = None,
+    input_text: str | None = None,
+    capture: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            argv,
+            input=input_text,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE if capture else None,
+            stderr=None,
+            check=False,
+        )
+    except OSError as error:
+        print(f"{Path(argv[0]).name}: {error}", file=sys.stderr)
+        return subprocess.CompletedProcess(argv, 127, "" if capture else None, "")
+
+
+def _install_dir(path: str | os.PathLike[str], mode: int) -> None:
+    text = os.fspath(path)
+    os.makedirs(text, mode=mode, exist_ok=True)
+    os.chmod(text, mode)
+
+
+def _chown(path: str | os.PathLike[str], uid: int, gid: int) -> None:
+    os.chown(os.fspath(path), uid, gid, follow_symlinks=False)
+
+
+def _chown_tree(path: str, uid: int, gid: int) -> None:
+    if not os.path.exists(path):
+        return
+    _chown(path, uid, gid)
+    if os.path.isdir(path) and not os.path.islink(path):
+        for directory, subdirs, files in os.walk(path, followlinks=False):
+            for name in (*subdirs, *files):
+                _chown(os.path.join(directory, name), uid, gid)
+
+
+def _install_file(
+    source: str | os.PathLike[str],
+    destination: str | os.PathLike[str],
+    mode: int,
+    uid: int,
+    gid: int,
+) -> None:
+    data = Path(source).read_bytes()
+    target = os.fspath(destination)
+    directory = os.path.dirname(target) or "."
+    handle, scratch = tempfile.mkstemp(dir=directory, prefix=f".{os.path.basename(target)}.")
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+        os.chmod(scratch, mode)
+        _chown(scratch, uid, gid)
+        os.replace(scratch, target)
+    except BaseException:
+        try:
+            os.unlink(scratch)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+# ---------------------------------------------------------------------------
+# access-lockdown
+
+
+def access_lockdown(argv: list[str]) -> int:
+    del argv
+    connections = _run(["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"], capture=True)
+    if connections.returncode != 0:
+        return connections.returncode
+    for line in connections.stdout.splitlines():
+        parts = line.split(":")
+        if len(parts) < 2 or parts[1] != "802-3-ethernet":
+            continue
+        modified = _run(["nmcli", "connection", "modify", parts[0], "connection.zone", "drop"])
+        if modified.returncode != 0:
+            return modified.returncode
+
+    status = _run(["nmcli", "-t", "-f", "DEVICE,TYPE", "device", "status"], capture=True)
+    if status.returncode == 0:
+        for line in status.stdout.splitlines():
+            parts = line.split(":")
+            if len(parts) < 2 or parts[1] != "ethernet":
+                continue
+            # A reapply failure is not a reason to claim the window is open.
+            _run(["nmcli", "device", "reapply", parts[0]])
+
+    reloaded = _run(["firewall-cmd", "--reload"])
+    if reloaded.returncode != 0:
+        return reloaded.returncode
+    print("access-lockdown: wired interfaces are back in the drop zone")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# boot secret bundle (sops-decrypt)
+
+BOOT_BUNDLE_NAME = "boot-secrets"
+BOOT_BUNDLE_FORMAT = "homelab-boot-secrets-v1"
+BOOT_BUNDLE_PATH = "/var/lib/homelab/boot-secrets"
+BOOT_MANIFEST_PATH = "/usr/share/homelab/secrets.manifest"
+BOOT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.yaml$")
+BOOT_KEY_PART_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+BOOT_MODE_RE = re.compile(r"^0?[46]00$")
+# Bundles staged before the boot-output trim (#505) still carry these retired
+# outputs; an existing host keeps its staged bundle across image updates, so
+# ignore them instead of failing the boot while continuing to reject any other
+# unknown extra output.
+BOOT_RETIRED_OUTPUT_NAMES = frozenset(
+    {"restic-password.yaml", "r2-credentials.yaml", "tailscale.yaml"}
+)
+
+
+class _BootDecryptError(Exception):
+    """A boot bundle, manifest or identity was refused without printing values."""
+
+
+def _resolve_user(uid: str) -> int | None:
+    try:
+        if uid.isdigit():
+            return pwd.getpwuid(int(uid)).pw_uid
+        return pwd.getpwnam(uid).pw_uid
+    except (KeyError, ValueError):
+        return None
+
+
+def _resolve_group(gid: str) -> int | None:
+    try:
+        if gid.isdigit():
+            return grp.getgrgid(int(gid)).gr_gid
+        return grp.getgrnam(gid).gr_gid
+    except (KeyError, ValueError):
+        return None
+
+
+def _manifest_rows(text: str) -> list[tuple[str, str, str, int, int, str, str]]:
+    rows: list[tuple[str, str, str, int, int, str, str]] = []
+    names: set[str] = set()
+    expected_owner = (0, 0) if os.geteuid() == 0 else (os.geteuid(), os.getegid())
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        fields = raw.split()
+        if len(fields) != 7:
+            raise _BootDecryptError("manifest row must have 7 columns")
+        name, bundle, key, uid_text, gid_text, mode_text, output = fields
+        if not BOOT_NAME_RE.fullmatch(name):
+            raise _BootDecryptError(f"bad name: {name}")
+        if name in names:
+            raise _BootDecryptError(f"duplicate name: {name}")
+        names.add(name)
+        if bundle != BOOT_BUNDLE_NAME:
+            raise _BootDecryptError(f"bad bundle: {bundle}")
+        if not BOOT_MODE_RE.fullmatch(mode_text):
+            raise _BootDecryptError(f"mode must be 0400 or 0600: {mode_text}")
+        if output == "yaml":
+            output = "document"
+        if output not in {"document", "value", "env"}:
+            raise _BootDecryptError(f"unknown output for {name}: {output}")
+        uid = _resolve_user(uid_text)
+        if uid is None:
+            raise _BootDecryptError(f"unknown user: {uid_text}")
+        gid = _resolve_group(gid_text)
+        if gid is None:
+            raise _BootDecryptError(f"unknown group: {gid_text}")
+        if (uid, gid) != expected_owner:
+            raise _BootDecryptError(
+                f"{name} must install as root:root; refusing {uid_text}:{gid_text}"
+            )
+        if key == "*":
+            raise _BootDecryptError(f"wildcard key is not allowed for {name}")
+        if any(not BOOT_KEY_PART_RE.fullmatch(part) for part in key.split(".")):
+            raise _BootDecryptError(f"bad key path for {bundle}: {key}")
+        if key != "hosts.server" and not key.startswith("hosts.server."):
+            raise _BootDecryptError(f"{name} key must be under hosts.server: {key}")
+        rows.append((name, bundle, key, uid, gid, mode_text, output))
+    if not rows:
+        raise _BootDecryptError("manifest has no outputs")
+    return rows
+
+
+def _age_decrypt(src: str, age_key: str, age_bin: str) -> bytes:
+    command = [age_bin, "--decrypt", "--identity", age_key, src]
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            check=False,
+        )
+    except OSError as error:
+        raise _BootDecryptError(f"cannot run {Path(age_bin).name}: {error}") from None
+    if completed.returncode != 0:
+        detail = completed.stderr.decode("utf-8", errors="replace").strip()
+        suffix = f": {detail}" if detail else ""
+        raise _BootDecryptError(f"failed to decrypt boot bundle{suffix}")
+    if not completed.stdout:
+        raise _BootDecryptError("boot bundle decrypted to nothing")
+    return completed.stdout
+
+
+def _parse_bundle(plaintext: bytes) -> dict[str, str]:
+    try:
+        document = json.loads(plaintext.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise _BootDecryptError("boot bundle is not a valid JSON document") from None
+    if not isinstance(document, dict):
+        raise _BootDecryptError("boot bundle must be a JSON object")
+    if document.get("format") != BOOT_BUNDLE_FORMAT:
+        raise _BootDecryptError("boot bundle has an unknown format")
+    extra = set(document) - {"format", "outputs"}
+    if extra:
+        raise _BootDecryptError("boot bundle has unknown top-level fields")
+    raw_outputs = document.get("outputs")
+    if not isinstance(raw_outputs, dict) or not raw_outputs:
+        raise _BootDecryptError("boot bundle has no outputs")
+    outputs: dict[str, str] = {}
+    for name, content in raw_outputs.items():
+        if not isinstance(name, str) or not BOOT_NAME_RE.fullmatch(name):
+            raise _BootDecryptError(f"boot bundle has a bad output name: {name!r}")
+        if not isinstance(content, str) or content == "":
+            raise _BootDecryptError(f"boot bundle output {name} is empty or not text")
+        outputs[name] = content
+    return outputs
+
+
+def _install_bytes_secret(
+    content: bytes,
+    destination: str,
+    uid: int,
+    gid: int,
+    mode_text: str,
+) -> None:
+    mode = int(mode_text, 8)
+    descriptor, scratch = tempfile.mkstemp(prefix=".install.", dir=os.path.dirname(destination))
+    try:
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(content)
+        os.chmod(scratch, mode)
+        os.chown(scratch, uid, gid)
+        os.replace(scratch, destination)
+    except BaseException:
+        try:
+            os.unlink(scratch)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def _sops_decrypt(argv: list[str]) -> int:
+    del argv
+    src = _env(
+        "SMORTRESS_BOOT_SECRETS",
+        _env("SMORTRESS_SECRETS_SRC", BOOT_BUNDLE_PATH),
+    )
+    dst = _env(
+        "SMORTRESS_BOOT_SECRETS_DST",
+        _env("SMORTRESS_SECRETS_DST", "/run/homelab/secrets"),
+    )
+    manifest = _env("HOMELAB_SECRETS_MANIFEST", BOOT_MANIFEST_PATH)
+    age_key = _env("SMORTRESS_AGE_KEY", "/var/lib/homelab/age/keys.txt")
+    age_bin = _env("AGE_BIN", "age")
+
+    if not _nonempty_file(age_key):
+        raise _BootDecryptError(
+            f"{age_key} is missing; stage the age identity from the recovery kit"
+        )
+    if not _nonempty_file(src):
+        raise _BootDecryptError(f"{src} is missing")
+    if not _nonempty_file(manifest):
+        raise _BootDecryptError(f"{manifest} is missing")
+    manifest_text = Path(manifest).read_text(encoding="utf-8")
+    rows = _manifest_rows(manifest_text)
+    plaintext = _age_decrypt(src, age_key, age_bin)
+    outputs = _parse_bundle(plaintext)
+    expected = {row[0] for row in rows}
+    actual = set(outputs)
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected - BOOT_RETIRED_OUTPUT_NAMES)
+    if missing or extra:
+        detail = []
+        if missing:
+            detail.append("missing " + ", ".join(missing))
+        if extra:
+            detail.append("extra " + ", ".join(extra))
+        raise _BootDecryptError(
+            "boot bundle outputs and manifest disagree"
+            + (f" ({'; '.join(detail)})" if detail else "")
+        )
+    _install_dir(dst, 0o700)
+    for name, _bundle, _key, uid, gid, mode_text, output in rows:
+        destination = os.path.join(dst, name)
+        _install_bytes_secret(outputs[name].encode("utf-8"), destination, uid, gid, mode_text)
+        uid_text = "root" if uid == 0 else str(uid)
+        gid_text = "root" if gid == 0 else str(gid)
+        print(f"sops-decrypt: wrote {destination} ({uid_text}:{gid_text} {mode_text} {output})")
+    return 0
+
+
+def sops_decrypt(argv: list[str]) -> int:
+    try:
+        return _sops_decrypt(argv)
+    except (_BootDecryptError, OSError) as error:
+        print(f"sops-decrypt: {error}", file=sys.stderr)
+        return 1
+
+
+# ---------------------------------------------------------------------------
+# selinux-policy-converge
+
+MODULE_CIL = "/usr/share/selinux/homelab/homelab.cil"
+
+
+def _semodule(argv: list[str]) -> int:
+    result = _run(["semodule", *argv])
+    return result.returncode
+
+
+def _converge_module() -> int:
+    listing = _run(["semodule", "-lfull"], capture=True)
+    if listing.returncode != 0:
+        return listing.returncode
+    homelab_priorities: list[str] = []
+    map_priorities: list[str] = []
+    for line in listing.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        priority, name = parts[0], parts[1]
+        if name == "homelab":
+            homelab_priorities.append(priority)
+        elif name == "agent-nvidia-map":
+            map_priorities.append(priority)
+
+    at_400 = False
+    changed = False
+    for priority in homelab_priorities:
+        if priority == "400":
+            at_400 = True
+            continue
+        print(
+            f"selinux-policy-converge: removing homelab at priority {priority}",
+            file=sys.stderr,
+        )
+        code = _semodule(["-X", priority, "-r", "homelab"])
+        if code != 0:
+            return code
+        changed = True
+
+    for priority in map_priorities:
+        print(
+            f"selinux-policy-converge: removing obsolete agent-nvidia-map at priority {priority}",
+            file=sys.stderr,
+        )
+        code = _semodule(["-X", priority, "-r", "agent-nvidia-map"])
+        if code != 0:
+            return code
+        changed = True
+
+    if not at_400:
+        print(
+            "selinux-policy-converge: installing homelab at priority 400",
+            file=sys.stderr,
+        )
+        code = _semodule(["-X", "400", "-i", MODULE_CIL])
+        if code != 0:
+            return code
+        changed = True
+
+    # Only a repair refreshes: a no-op --refresh is a write, and a converged boot
+    # must leave the store alone.
+    if changed:
+        code = _semodule(["--refresh"])
+        if code != 0:
+            return code
+    return 0
+
+
+def selinux_policy_converge(argv: list[str]) -> int:
+    mode = argv[0] if argv else ""
+    if mode == "module":
+        return _converge_module()
+    print("usage: selinux-policy-converge module", file=sys.stderr)
+    return 2
+
+
+# ---------------------------------------------------------------------------
+# user-password
+
+PASSWORD_HASH_RE = re.compile(r"\$6\$[^\n$]{1,16}\$[./A-Za-z0-9]{86}")
+
+
+def user_password(argv: list[str]) -> int:
+    del argv
+    hash_file = _env(
+        "SMORTRESS_PASSWORD_HASH_FILE",
+        "/run/homelab/secrets/smores-password-hash.yaml",
+    )
+    account = "smores"
+
+    if not _nonempty_file(hash_file):
+        print(
+            f"user-password: {hash_file} is missing or empty; sops-decrypt did not write it",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        password_hash = Path(hash_file).read_text(encoding="utf-8").rstrip("\n")
+    except OSError:
+        print(
+            f"user-password: {hash_file} is missing or empty; sops-decrypt did not write it",
+            file=sys.stderr,
+        )
+        return 1
+    if PASSWORD_HASH_RE.fullmatch(password_hash) is None:
+        print(
+            f"user-password: {hash_file} does not hold a sha512crypt hash; "
+            f"refusing to touch {account}",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        completed = subprocess.run(
+            ["chpasswd", "-e"],
+            input=f"{account}:{password_hash}\n",
+            text=True,
+            stderr=None,
+            check=False,
+        )
+    except OSError as error:
+        print(f"user-password: {error}", file=sys.stderr)
+        return 127
+    if completed.returncode != 0:
+        return completed.returncode
+    print(f"user-password: re-applied the {account} password field from ciphertext")
+    return 0
+
+
+COMMANDS = {
+    "access-lockdown": access_lockdown,
+    "selinux-policy-converge": selinux_policy_converge,
+    "sops-decrypt": sops_decrypt,
+    "user-password": user_password,
+}

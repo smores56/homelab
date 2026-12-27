@@ -1,0 +1,3 @@
+# The proxy core tests read only their own package source and fixtures.
+[task_config.input_groups]
+extras = []

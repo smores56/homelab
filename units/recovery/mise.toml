@@ -1,8 +1,0 @@
-# Non-upstream files the unit README and root doc consistency suite reads.
-[task_config.input_groups]
-extras = [
-  "README.md",
-  "../../docs/recovery-kit.md",
-  "../../components/gateway/**",
-  "../../secrets/vault.yml",
-]

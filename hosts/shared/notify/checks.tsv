@@ -1,0 +1,14 @@
+# Every check this repository answers, one row per check, tab-separated.
+#
+#   <name> <period> <grace> <delivery> <pinger...>
+#
+# `name` is the key in the `notifications` document and the check's own name in
+# the account, so the declaration, the pinger and the dashboard say one word for
+# one thing. `delivery` is a comma list of integrations; email is on every row
+# because an alert whose only transport is the phone has no second way to arrive.
+# A pinger is the file that answers the check and must name it in its own text
+# or bind it through DEPLOY_PING_KEY=. homelab-control check-notify proves both,
+# and proves the document is declared in every file that stages it.
+smortress-deploy	5m	15m	pushover:high,email	hosts/server/boot/systemd/deploy-page@.service
+smoresnet-boot	1d	6h	pushover:emergency,email	hosts/edge/boot/systemd/deploy-page@.service
+smortress-data	15m	45m	pushover:high,email	packages/boot/src/homelab/boot/data_health.py

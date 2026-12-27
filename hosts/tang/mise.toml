@@ -1,0 +1,3 @@
+# The Tang tests read only their shell bootstrap beside the host source.
+[task_config.input_groups]
+extras = []

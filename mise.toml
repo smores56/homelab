@@ -1,13 +1,14 @@
-# Root mise configuration for the units monorepo. Workspace projects are the
-# uv workspace members at `units/*` and the group globs; mise infers the
-# project graph and edges from the root uv workspace. Shared test defaults use
-# the locked workspace run and own every canonical source pattern; unit configs
-# may add only non-upstream extra inputs through the `extras` input group.
+# Root mise configuration for the homelab workspace. Workspace projects are the
+# uv workspace members under packages/, hosts/, images/ and dotfiles/engine;
+# mise infers the project graph and edges from the root uv workspace. Shared
+# test defaults use the locked workspace run and own every canonical source
+# pattern; source configs may add only non-upstream extra inputs through the
+# `extras` input group.
 min_version = "2026.12.13"
 monorepo_root = true
 
 [monorepo]
-config_roots = ["units/*", "units/hosts/*", "units/dotfiles/*"]
+config_roots = ["packages/*", "images/*", "hosts/*", "dotfiles/*"]
 lockfile = true
 affected_ignore = ["README.md", "AGENTS.md", "docs/**"]
 
@@ -20,12 +21,13 @@ cascade = true
 
 [task_config.input_groups]
 workspace = ["pyproject.toml", "uv.lock"]
-test_config = ["mise.toml", "units/mise.toml", "units/tasks.toml"]
+test_config = ["mise.toml", "packages/mise.toml", "images/mise.toml", "hosts/mise.toml", "dotfiles/mise.toml", "hosts/shared/mise-tasks.toml"]
 extras = []
 
-# Every unit's `test` task comes from the shared `units/tasks.toml` include and
-# inherits these defaults; unit configs must not override task fields or add
-# sources outside `task_config.input_groups.extras`.
+# Every source's `test` task comes from the shared
+# `hosts/shared/mise-tasks.toml` include and inherits these defaults; source
+# configs must not override task fields or add sources outside
+# `task_config.input_groups.extras`.
 [monorepo.task_defaults.test]
 run = "uv run --locked --all-packages --with pytest-xdist==3.9.0 pytest -n 4 tests"
 sources = [
@@ -33,7 +35,9 @@ sources = [
   "tests/**",
   "state/**",
   "image/**",
-  "unit.toml",
+  "boot/**",
+  "layers/**",
+  "host.toml",
   "pyproject.toml",
   "mise.toml",
   "@group:workspace",
@@ -42,7 +46,9 @@ sources = [
   "^tests/fixtures/**",
   "^state/**",
   "^image/**",
-  "^unit.toml",
+  "^boot/**",
+  "^layers/**",
+  "^host.toml",
   "^pyproject.toml",
   "@group:extras",
   "!@gitignore",
@@ -69,7 +75,7 @@ shfmt = "3.14.1"
 # 0.12 adds SC2337 against pipelines this tree already guards, and CI's runner
 # shellcheck does not carry it; pin the version the lint suite passes with.
 shellcheck = "0.11.0"
-# The workflow linter; CI installs the same pin through homelab-tooling
+# The workflow linter; CI installs the same pin through homelab-control
 # install-ci-tools, so a workflow edit is validated on both.
 actionlint = "1.7.12"
 
@@ -125,7 +131,7 @@ if [ "$scope" = all ]; then
   mise run --affected --affected-base "$base" --affected-head "$head" test
 else
   affected=$(mise run --affected --affected-base "$base" --affected-head "$head" --affected-json test)
-  tasks=$(printf '%s' "$affected" | uv run --locked --all-packages homelab-tooling filter-affected-tasks --scope "$scope")
+  tasks=$(printf '%s' "$affected" | uv run --locked --all-packages homelab-control filter-affected-tasks --scope "$scope")
   for task in $tasks; do
     mise run "$task"
   done
@@ -184,20 +190,20 @@ cache = { enabled = true }
 description = "Run retained security and drift guards"
 run = '''
 set -eu
-uv run --locked --all-packages homelab-tooling check-action-pins
-uv run --locked --all-packages homelab-tooling check-pr-secret-boundary
-uv run --locked --all-packages homelab-tooling check-sops-drift
-uv run --locked --all-packages homelab-tooling check-plane-graph
-uv run --locked --all-packages homelab-tooling check-notify
+uv run --locked --all-packages homelab-control check-action-pins
+uv run --locked --all-packages homelab-control check-pr-secret-boundary
+uv run --locked --all-packages homelab-control check-sops-drift
+uv run --locked --all-packages homelab-control check-plane-graph
+uv run --locked --all-packages homelab-control check-notify
 for host in server edge laptop tang; do
-  uv run --locked --all-packages homelab-tooling build-check "$host"
+  uv run --locked --all-packages homelab-control build-check "$host"
 done
-uv run --locked --all-packages homelab-tooling state check
-uv run --locked --all-packages homelab-tooling change-impact --check
+uv run --locked --all-packages homelab-control state check
+uv run --locked --all-packages homelab-control change-impact --check
 uv run --locked --all-packages pytest \
-  units/homelab/tests/test_workspace_dependencies.py \
-  units/homelab/tests/test_task_sources.py \
-  units/homelab/tests/test_scope_boundary.py
+  packages/control/tests/architecture/test_workspace_dependencies.py \
+  packages/control/tests/architecture/test_task_sources.py \
+  packages/control/tests/architecture/test_scope_boundary.py
 '''
 sources = ["**/*", "!.git/**", "!@gitignore"]
 outputs = []
