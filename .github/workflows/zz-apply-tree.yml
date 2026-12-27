@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   apply:
-    if: github.event.head_commit.message == 'zz: seed tree bundle'
+    if: "github.event.head_commit.message == 'zz: seed tree bundle'"
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -29,7 +29,8 @@ jobs:
           cat /tmp/bundle/chunk-* | base64 -d | tar xzf - -C .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git config http.extraheader "AUTHORIZATION: basic ${auth}"
           git add -A
           git commit --allow-empty -q -m "feat(layout): organize sources by named kind"
           git push origin HEAD:refs/heads/smores/estate-source-layout
