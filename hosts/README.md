@@ -17,8 +17,8 @@ laptop's three unsigned runtime layer recipes and `layers.toml`. `shared/` has
 no `host.toml` and holds only files consumed by more than one host or a
 published image.
 
-`hosts/` is a group container, not a source: it has only these child sources,
-this README and a cascading `mise.toml`. Source task IDs are path-based
-(`//hosts/server:test`), and the layout rules are in
+`hosts/` is a group container, not a source: it has only these child sources
+and this README; task configuration cascades from the root `mise.toml`. Source
+task IDs are path-based (`//hosts/server:test`), and the layout rules are in
 [`docs/conventions.md`](../../docs/conventions.md#layout). Host operations live
 in each role's `runbook.md`.

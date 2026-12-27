@@ -26,7 +26,7 @@ stay out of the edge image and edge-only files stay out of the server's.
 | `systemd/` | Static shared boot-plane units copied byte for byte; per-host units and drop-ins live under `hosts/<role>/boot/systemd/` |
 | `scripts/` | Shared host scripts such as `deploy-page` |
 | `sysext/` | Shared sysext recipe scripts (`stage`, `build`, `label`, boundary check, payload extractors, `sysext-update.sh` shim) |
-| `mise-tasks.toml` | The shared `[test]` task definition included by group `mise.toml` configs |
+| `mise-tasks.toml` | The shared `[test]` task definition included once by the root `mise.toml` |
 
 Tests for this tree live in `packages/control/tests/shared/`.
 
