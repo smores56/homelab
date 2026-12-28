@@ -35,6 +35,7 @@ gtk4-layer-shell
 ncurses-term
 gnome-keyring
 libsecret
+avahi-libs
 power-profiles-daemon
 thermald
 upower
