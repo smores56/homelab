@@ -119,8 +119,6 @@ def test_profiles_and_targets_live_in_dotfiles_tree(dotfiles_group: Path, repo_r
     assert not any("*" in member for member in members)
 
     work_home = profile_home(dotfiles_group, "work")
-    assert (work_home / ".agents/skills/claude-bg/SKILL.md").is_file()
-    assert (work_home / ".claude/hooks/require-grid-bg.sh").is_file()
     assert (work_home / ".claude/hooks/slack-write-allowlist.sh").is_file()
     assert (work_home / ".local/bin/claude-memory-consolidate").is_file()
     assert (work_home / ".claude/work.md").is_file()

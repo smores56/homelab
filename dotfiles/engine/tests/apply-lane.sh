@@ -166,7 +166,6 @@ grep -q 'mise activate fish' "$HOME/.config/fish/config.fish" ||
 payload_link "$HOME/.config/mitos/config.toml"
 payload_link "$HOME/.local/bin/sdlc"
 present "$HOME/.local/bin/wallpapers"
-case $env_set in *work*) present "$HOME/.agents/skills/claude-bg/SKILL.md" ;; esac
 case $env_set in
   *personal*)
     mode_is "$HOME/.local/bin/opencode" 755

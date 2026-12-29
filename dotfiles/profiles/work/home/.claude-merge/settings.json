@@ -59,15 +59,6 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.claude/hooks/require-grid-bg.sh"
-          }
-        ]
-      },
-      {
         "matcher": "^mcp__claude_ai_Slack__slack_(send_message|update_canvas)$",
         "hooks": [
           {

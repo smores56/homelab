@@ -1,3 +1,0 @@
-#!/bin/sh
-# Background sessions run on Grid, never on the Anthropic seat, and spawn no subagents.
-exec "$(dirname -- "$0")/claude-grid" --bg --disallowed-tools Agent "$@"
