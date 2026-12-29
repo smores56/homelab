@@ -131,7 +131,7 @@ jobs:
       - name: install the DDI tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr
+          sudo apt-get install -y -qq erofs-utils policycoreutils selinux-utils attr libglib2.0-bin
 
       - name: resolve the current package set into the payload
         env:

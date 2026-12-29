@@ -93,6 +93,15 @@ while IFS=$'\t' read -r source dest; do
   # not win would ship the upstream default (SDLC #1265).
   cmp -s -- "$path" "$out$dest" || die "the row did not land: $dest"
 done <<<"$rows"
+# RPM scriptlets do not run for an extracted payload, so the schemas its
+# packages ship are compiled here. GSettings reads only the compiled file;
+# without it every GLib app falls back to defaults, including light mode.
+schemas=$out/usr/share/glib-2.0/schemas
+if compgen -G "$schemas/*.gschema.xml" >/dev/null; then
+  command -v glib-compile-schemas >/dev/null || die "glib-compile-schemas is missing"
+  glib-compile-schemas "$schemas"
+  chmod 0644 "$schemas/gschemas.compiled"
+fi
 if [[ -e $out/etc ]]; then
   die "the payload carries /etc"
 fi

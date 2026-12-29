@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -92,6 +93,50 @@ def test_stager_overlays_row_and_keeps_staged_opt_tree(tmp_path: Path) -> None:
     link = out / "opt/example/bin/example-link"
     assert link.is_symlink()
     assert os.readlink(link) == "example"
+
+
+def test_stager_compiles_glib_schemas_in_the_payload(tmp_path: Path) -> None:
+    if shutil.which("glib-compile-schemas") is None:
+        pytest.skip("glib-compile-schemas is absent")
+    if shutil.which("gsettings") is None:
+        pytest.skip("gsettings is absent")
+    out = tmp_path / "out"
+    _write(
+        out / "usr/share/glib-2.0/schemas/org.example.probe.gschema.xml",
+        """\
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.example.probe" path="/org/example/probe/">
+    <key name="enabled" type="b">
+      <default>false</default>
+    </key>
+  </schema>
+</schemalist>
+""",
+    )
+    manifest = _write(tmp_path / "payload.tsv", "")
+
+    proc = _run(STAGE, "--manifest", str(manifest), "--out", str(out))
+
+    assert proc.returncode == 0, proc.stderr
+    compiled = out / "usr/share/glib-2.0/schemas/gschemas.compiled"
+    assert compiled.is_file()
+    assert stat.S_IMODE(compiled.stat().st_mode) == 0o644
+    probe = subprocess.run(
+        [
+            "gsettings",
+            "--schemadir",
+            str(compiled.parent),
+            "get",
+            "org.example.probe",
+            "enabled",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert probe.returncode == 0, probe.stderr
+    assert probe.stdout.strip() == "false"
 
 
 def test_laptop_manifest_stages_usr_tree_without_unit_lists(tmp_path: Path) -> None:
