@@ -24,7 +24,7 @@ def host_release() -> dict[str, str]:
             continue
         key, value = line.split("=", 1)
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'"', '"'}:
             value = value[1:-1]
         values[key.strip()] = value
     return values
@@ -295,7 +295,7 @@ def test_boot_path_refreshes_what_is_on_disk_and_downloads_nothing(tmp_path: Pat
     assert f"boot: refreshed {installed}" in proc.stdout
     log = h.log_text()
     assert "curl" not in log
-    assert "systemd-sysext refresh" in log.splitlines()
+    assert "systemd-sysext --no-reload refresh" in log.splitlines()
     assert installed.read_text(encoding="utf-8") == "installed\n"
 
 
@@ -305,7 +305,7 @@ def test_boot_path_with_nothing_to_merge_does_not_probe_a_plane(tmp_path: Path) 
     proc = h.run("--boot")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "boot: refreshed" in proc.stdout
-    assert "systemd-sysext refresh" in h.log_text().splitlines()
+    assert "systemd-sysext --no-reload refresh" in h.log_text().splitlines()
 
 
 def test_unknown_mode_fails_before_applying_anything(tmp_path: Path) -> None:
