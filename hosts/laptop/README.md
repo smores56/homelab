@@ -76,7 +76,10 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
   only; unit lifecycle comes from manifest metadata (`enable_units`,
   `enable_user_units`). Scriptlet effects (`sysusers`, `tmpfiles`, `udev_reload`)
   run after a changed merge; the tmpfiles pass selects only writable prefixes so
-  the base image's read-only-root `root.conf` rule never fails it.
+  the base image's read-only-root `root.conf` rule never fails it. The one
+  build-time scriptlet effect is GLib schemas: `stage.sh` runs
+  `glib-compile-schemas` over a payload's `/usr/share/glib-2.0/schemas` so
+  GSettings reads the schemas the layer ships.
 - `label.sh` labels every shipped inode under `/usr` and optional `/opt` from
   the target policy between staging and packing.
 - `build.sh --host laptop --layer <layer> --source <tree> --out <dir>
