@@ -148,6 +148,7 @@ exit 0
             "SYSEXT_SHADOW_DIRS": str(self.shadow),
             "SYSEXT_PLANE_ROOT": str(self.plane),
             "SYSEXT_ETC_ROOT": str(self.etc),
+            "SYSEXT_SYSTEMD_RUN": str(tmp_path / "absent-systemd-run"),
             "TMPDIR": str(self.tmpdir),
         }
         for key in ("SYSEXT_NAME", "SYSEXT_LAYERS", "SYSEXT_HOST"):
