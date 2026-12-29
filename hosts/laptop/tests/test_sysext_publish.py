@@ -124,6 +124,9 @@ def test_laptop_static_units_cover_unsigned_updater() -> None:
     )
     assert "ExecStartPost=/usr/bin/test -e /usr/bin/start-umbriel" in first
     assert "ConditionPathExists=!/usr/bin/pipewire" in first
+    dropin = _text(UNIT / "boot/systemd/systemd-sysext.service.d/10-no-reload.conf")
+    assert "ExecStart=/usr/bin/systemd-sysext --no-reload refresh" in dropin
+    assert "ExecStartPost=/usr/bin/systemctl daemon-reload" in dropin
     shim = _text(SHARED / "sysext-update.sh")
     assert shim.splitlines()[-1] == (
         'exec /usr/libexec/homelab/venv/bin/python -m homelab.boot.cli sysext-update "$@"'
@@ -148,7 +151,11 @@ def test_shared_updater_refreshes_unsigned_layers_without_image_policy(
 
     monkeypatch.setattr(sysext_update, "run", fake_run)
     assert sysext_update._merge_now() is True
-    assert calls == [(["systemd-sysext", "refresh"], {"capture": False})]
+    assert sysext_update._merge_now(reload=False) is True
+    assert calls == [
+        (["systemd-sysext", "refresh"], {"capture": False}),
+        (["systemd-sysext", "--no-reload", "refresh"], {"capture": False}),
+    ]
 
 
 def test_shared_support_is_unsigned_and_only_the_laptop_ships_sysext_support() -> None:

@@ -110,7 +110,12 @@ has its own asset `<host>-<layer>.sysext.raw`, `.prev`, release stream and
   failure restores only that layer's `.prev`. `sysext-boot.service --boot`
   refuses to fetch and merges existing layers. Both paths retire a stale
   host-prefixed legacy `<host>.sysext.raw` and `.prev` that is no longer a
-  configured layer.
+  configured layer. Boot-time merges run `systemd-sysext --no-reload refresh`
+  and reload the manager (and dbus-broker when active) themselves, so a unit
+  listed in `EXTENSION_RELOAD_OR_RESTART_UNITS` and ordered after
+  `multi-user.target` (`power-profiles-daemon.service`) cannot deadlock
+  early boot; the timer's live path keeps the native reload-or-restart
+  lifecycle.
 - `extension-release.<host>-<layer>` carries exact `ID=fedora`,
   `VERSION_ID=45` and architecture strings; a Fedora release change leaves old
   layers unmerged until `SYSEXT_RELEASE_IMAGE` and the base name the new release
