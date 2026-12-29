@@ -25,7 +25,7 @@ def host_release() -> dict[str, str]:
             continue
         key, value = line.split("=", 1)
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'"', '"'}:
             value = value[1:-1]
         values[key.strip()] = value
     return values
@@ -246,7 +246,7 @@ def test_boot_retires_unconfigured_legacy_asset_and_rollback_copy(tmp_path: Path
     assert not legacy.exists()
     assert not previous.exists()
     assert "boot: retired legacy laptop.sysext.raw" in proc.stdout
-    assert "systemd-sysext refresh" in h.log_lines()
+    assert "systemd-sysext --no-reload refresh" in h.log_lines()
 
 
 def test_update_retires_legacy_asset_and_prev_when_layers_are_unchanged(tmp_path: Path) -> None:
@@ -673,6 +673,71 @@ def test_enabled_units_are_started_when_systemd_is_running(tmp_path: Path) -> No
     log = h.log_lines()
     assert "systemctl daemon-reload" in log
     assert "systemctl start --no-block tailscaled.service" in log
+
+
+def test_boot_merge_skips_reload_metadata_and_reloads_host(tmp_path: Path) -> None:
+    h = Harness(tmp_path)
+    _stub_logger(h, "systemctl")
+    running = tmp_path / "systemd-run"
+    running.mkdir()
+    h.publish("laptop-desktop.sysext.raw", label="desktop")
+    h.write_config(
+        [
+            {
+                "name": "laptop-desktop",
+                "asset": "laptop-desktop.sysext.raw",
+            }
+        ]
+    )
+
+    proc = h.run("--boot", SYSEXT_SYSTEMD_RUN=str(running))
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    log = h.log_lines()
+    assert "systemd-sysext --no-reload refresh" in log
+    assert "systemd-sysext refresh" not in log
+    assert "systemctl daemon-reload" in log
+    assert "systemctl reload dbus-broker.service" in log
+
+
+def test_first_boot_merge_reloads_host_without_synchronous_unit_restarts(
+    tmp_path: Path,
+) -> None:
+    h = Harness(tmp_path)
+    _stub_logger(h, "systemctl")
+    running = tmp_path / "systemd-run"
+    running.mkdir()
+    h.publish(
+        "laptop-desktop-runtime.sysext.raw",
+        capability="/usr/bin/pipewire",
+        label="desktop",
+    )
+    h.write_config(
+        [
+            {
+                "name": "laptop-desktop-runtime",
+                "asset": "laptop-desktop-runtime.sysext.raw",
+                "required": True,
+                "capability": "/usr/bin/pipewire",
+                "enable_units": ["multi-user.target:power-profiles-daemon.service"],
+            }
+        ]
+    )
+
+    proc = h.run("--first-boot", SYSEXT_SYSTEMD_RUN=str(running))
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    log = h.log_lines()
+    assert "systemd-sysext --no-reload refresh" in log
+    assert "systemd-sysext refresh" not in log
+    assert not any(line.startswith("systemctl restart ") for line in log)
+    assert not any(line.startswith("systemctl reload-or-restart ") for line in log)
+    merge = log.index("systemd-sysext --no-reload refresh")
+    daemon_reload = log.index("systemctl daemon-reload")
+    bus_check = log.index("systemctl is-active --quiet dbus-broker.service")
+    bus_reload = log.index("systemctl reload dbus-broker.service")
+    start = log.index("systemctl start --no-block power-profiles-daemon.service")
+    assert merge < daemon_reload < bus_check < bus_reload < start
 
 
 def test_first_boot_fetches_and_probes_all_four_required_layers(tmp_path: Path) -> None:
