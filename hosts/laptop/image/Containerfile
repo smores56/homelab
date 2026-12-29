@@ -400,6 +400,11 @@ RUN set -eux; \
       /usr/lib/systemd/system/sysext-boot.service; \
     grep -qxF 'ExecStart=/usr/libexec/sysext-update --boot' \
       /usr/lib/systemd/system/sysext-boot.service; \
+    test -f /usr/lib/systemd/system/systemd-sysext.service.d/10-no-reload.conf; \
+    grep -qxF 'ExecStart=/usr/bin/systemd-sysext --no-reload refresh' \
+      /usr/lib/systemd/system/systemd-sysext.service.d/10-no-reload.conf; \
+    grep -qxF 'ExecStartPost=/usr/bin/systemctl daemon-reload' \
+      /usr/lib/systemd/system/systemd-sysext.service.d/10-no-reload.conf; \
     test -x /usr/libexec/sysext-update; \
     test -x /usr/bin/systemd-dissect; \
     test -x /usr/libexec/homelab/venv/bin/python; \

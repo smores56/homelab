@@ -7,7 +7,10 @@ layer's published digest, stages and validates only the changed layers, runs
 the probe only that layer's previous copy is restored and the plane is refreshed
 and probed again. The ``--boot`` path refreshes what is already on disk; the
 ``--first-boot`` path fetches required layers before the login and fails closed
-when a required capability is still missing. A host with no layers is a no-op.
+when a required capability is still missing. Both boot paths merge with
+``--no-reload`` and reload the manager and D-Bus policy themselves, because
+systemd-sysext would otherwise wait during early boot for an extension unit
+ordered after ``multi-user.target``. A host with no layers is a no-op.
 """
 
 from __future__ import annotations
@@ -364,12 +367,47 @@ def _probe_absent(plane_root: str, layer: Layer) -> bool:
     return True
 
 
-def _merge_now() -> bool:
-    proc = run(
-        ["systemd-sysext", "refresh"],
-        capture=False,
-    )
+def _systemd_running() -> bool:
+    return Path(env_default("SYSEXT_SYSTEMD_RUN", "/run/systemd/system")).is_dir()
+
+
+def _merge_now(*, reload: bool = True) -> bool:
+    argv = ["systemd-sysext", "refresh"]
+    if not reload:
+        argv.insert(1, "--no-reload")
+    proc = run(argv, capture=False)
     return proc.returncode == 0
+
+
+def _reload_boot_host() -> bool:
+    """Reload the manager and D-Bus policy after a boot-time merge.
+
+    Boot merges run with ``--no-reload`` so systemd-sysext never waits for
+    EXTENSION_RELOAD_OR_RESTART_UNITS before multi-user.target: a listed unit
+    ordered After=multi-user.target would block the boot merge indefinitely.
+    Reload the manager for the merged unit files and dbus-broker for the merged
+    policy files so the enabled daemons can acquire their bus names.
+    """
+
+    if not _systemd_running():
+        return True
+    if run(["systemctl", "daemon-reload"], capture=True).returncode != 0:
+        _warn("boot merge: systemctl daemon-reload failed")
+        return False
+    active = run(["systemctl", "is-active", "--quiet", "dbus-broker.service"], capture=True)
+    if active.returncode == 0:
+        if run(["systemctl", "reload", "dbus-broker.service"], capture=True).returncode != 0:
+            _warn("boot merge: systemctl reload dbus-broker.service failed")
+            return False
+    return True
+
+
+def _merge_boot() -> bool:
+    return _merge_now(reload=False) and _reload_boot_host()
+
+
+def _merge_for_update(*, first_boot: bool) -> bool:
+    return _merge_boot() if first_boot else _merge_now()
 
 
 def _legacy_asset(host: str, layers: list[Layer]) -> str:
@@ -507,8 +545,7 @@ def _activate_enabled_units(layers: list[Layer]) -> None:
     units = _units_to_activate(layers)
     if not units:
         return
-    systemd_run = env_default("SYSEXT_SYSTEMD_RUN", "/run/systemd/system")
-    if not Path(systemd_run).is_dir():
+    if not _systemd_running():
         return
     proc = run(["systemctl", "daemon-reload"], capture=True)
     if proc.returncode != 0:
@@ -656,7 +693,7 @@ def _update(
         if not candidates:
             try:
                 retired = _retire_legacy(host, layers, directory)
-                if retired and not _merge_now():
+                if retired and not _merge_for_update(first_boot=first_boot):
                     return 1
             except OSError as error:
                 print(f"{PROG}: {error}", file=sys.stderr)
@@ -666,7 +703,7 @@ def _update(
             if first_boot:
                 required = [layer for layer in layers if layer.required]
                 if any(not _capability_present(plane_root, layer) for layer in required):
-                    if not retired and not _merge_now():
+                    if not retired and not _merge_for_update(first_boot=first_boot):
                         return 1
                     for layer in required:
                         if not _capability_present(plane_root, layer):
@@ -731,7 +768,7 @@ def _update(
         for name in retired:
             _say(f"retired legacy {name}")
 
-        if not _merge_now():
+        if not _merge_for_update(first_boot=first_boot):
             return 1
 
         failing = [
@@ -767,7 +804,7 @@ def _update(
                     print(f"{PROG}: {error}", file=sys.stderr)
                     return 1
             if restored or removed:
-                if not _merge_now():
+                if not _merge_for_update(first_boot=first_boot):
                     return 1
                 for layer in restored:
                     if not _probe_layer(plane_root, layer, ""):
@@ -807,7 +844,7 @@ def _boot(host: str, layers: list[Layer], directory: Path, plane_root: str) -> i
         print(f"{PROG}: {error}", file=sys.stderr)
         return 1
     installed_layers = [layer for layer in layers if (directory / layer.asset).is_file()]
-    if not _merge_now():
+    if not _merge_boot():
         return 1
     for name in retired:
         _say(f"boot: retired legacy {name}")
