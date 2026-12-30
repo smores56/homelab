@@ -89,8 +89,9 @@ locals {
     # holds, so it cannot be named as an `acl` destination: that form is a host's
     # port, and the VIP is no host. A grant names the service instead, and the
     # owner reaches each kept application Service; the public edge holds the
-    # only other grants on the three names it proxies (svc:immich, svc:opds and
-    # svc:wallpapers). Warpgate's admin and broker Service grants are below.
+    # only other grants on the four names it proxies (svc:cache, svc:calibre,
+    # svc:immich and svc:wallpapers). Warpgate's admin and broker Service grants
+    # are below.
     #
     # One grant per application instead of one fronting all of them is the
     # narrower surface, not the wider one: each granted VIP is a Service that
@@ -99,7 +100,12 @@ locals {
     grants = [
       {
         src = ["group:owner"]
-        dst = ["svc:opds"]
+        dst = ["svc:cache"]
+        ip  = ["443"]
+      },
+      {
+        src = ["group:owner"]
+        dst = ["svc:calibre"]
         ip  = ["443"]
       },
       {
@@ -169,12 +175,17 @@ locals {
         # destination, so no host-port rule names it -- and never 443 on the
         # host's own name, which also carries the agent gateway APIs.
         src = ["tag:vps"]
-        dst = ["svc:immich"]
+        dst = ["svc:cache"]
         ip  = ["443"]
       },
       {
         src = ["tag:vps"]
-        dst = ["svc:opds"]
+        dst = ["svc:calibre"]
+        ip  = ["443"]
+      },
+      {
+        src = ["tag:vps"]
+        dst = ["svc:immich"]
         ip  = ["443"]
       },
       {
@@ -197,7 +208,8 @@ locals {
     # and the VIP stays dark until someone notices.
     autoApprovers = {
       services = {
-        "svc:opds"        = ["tag:smortress"]
+        "svc:cache"       = ["tag:smortress"]
+        "svc:calibre"     = ["tag:smortress"]
         "svc:immich"      = ["tag:smortress"]
         "svc:navidrome"   = ["tag:smortress"]
         "svc:assistant"   = ["tag:smortress"]
@@ -245,11 +257,11 @@ locals {
     tests = [
       {
         src    = var.tailscale_login
-        accept = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443"]
+        accept = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "svc:cache:443", "svc:calibre:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443"]
       },
       {
         src  = "tag:untrusted"
-        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "smorespro:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443", "svc:access:2222"]
+        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:vps:22", "tag:pi:22", "smorespro:22", "svc:cache:443", "svc:calibre:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443", "svc:access:2222"]
       },
       {
         # The edge reaches no host port at all. Its destinations are Service
@@ -263,7 +275,7 @@ locals {
         # The edge's admitted set, one Service per grant; a grant added above
         # without a line here fails the policy save.
         src    = "tag:vps"
-        accept = ["svc:opds:443", "svc:immich:443", "svc:wallpapers:443"]
+        accept = ["svc:cache:443", "svc:calibre:443", "svc:immich:443", "svc:wallpapers:443"]
       },
       {
         # The host's own tag is shared by the coding sandbox and admits only the
@@ -274,7 +286,7 @@ locals {
       },
       {
         src  = "tag:smortress"
-        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:pi:22", "svc:opds:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443"]
+        deny = ["tag:smortress:22", "tag:smortress:22000", "tag:pi:22", "svc:cache:443", "svc:calibre:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443"]
       },
     ]
   }
@@ -303,7 +315,7 @@ resource "tailscale_acl" "this" {
   # names a tag no device carries and a service the tailnet does not have, and
   # the validator refuses it: the route would close in the same apply that opens
   # it.
-  depends_on = [tailscale_device_tags.smortress, tailscale_service.opds, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.agent, tailscale_service.dashboard, tailscale_service.wallpapers, tailscale_service.root_access, tailscale_service.access]
+  depends_on = [tailscale_device_tags.smortress, tailscale_service.cache, tailscale_service.calibre, tailscale_service.immich, tailscale_service.navidrome, tailscale_service.assistant, tailscale_service.agent, tailscale_service.dashboard, tailscale_service.wallpapers, tailscale_service.root_access, tailscale_service.access]
 
   # This resource is the whole policy, not a patch: the provider refuses to
   # replace a policy it did not write unless that is said out loud, and the
@@ -314,18 +326,30 @@ resource "tailscale_acl" "this" {
   acl = jsonencode(local.tailnet_policy)
 }
 
-# OPDShelf's own Service: the catalog has a name of its own instead of a second
-# port on the host's. Tailscale terminates TLS there and issues the certificate
-# for that name, so `https://opds.<tailnet>.ts.net/` is a URL the catalogue owns.
-resource "tailscale_service" "opds" {
+# Harmonia's Nix cache: the server's loopback 127.0.0.1:5000 and Serve
+# terminates TLS for the Service name, so `https://cache.<tailnet>.ts.net/` is
+# the cache URL. The public edge proxies cache.sammohr.dev to this Service, so
+# both the owner and tag:vps hold a grant on it.
+resource "tailscale_service" "cache" {
   count = var.tailnet == "" ? 0 : 1
 
-  name  = "svc:opds"
+  name  = "svc:cache"
+  ports = ["tcp:443"]
+}
+
+# Calibre's catalogue: the guest binds 10.0.0.7:8083 and Serve terminates TLS
+# for the Service name, so `https://calibre.<tailnet>.ts.net/` is the catalogue
+# URL. The public edge proxies calibre.sammohr.dev to this Service, so both the
+# owner and tag:vps hold a grant on it.
+resource "tailscale_service" "calibre" {
+  count = var.tailnet == "" ? 0 : 1
+
+  name  = "svc:calibre"
   ports = ["tcp:443"]
 }
 
 # The rest of the core apps off the per-port scheme, the same shape and the same
-# reason as OPDShelf's. Owner-only, like the catalogue's.
+# reason as the cache and catalogue Services. Owner-only, like the cache's.
 resource "tailscale_service" "immich" {
   count = var.tailnet == "" ? 0 : 1
 

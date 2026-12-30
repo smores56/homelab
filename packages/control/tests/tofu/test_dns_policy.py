@@ -12,19 +12,22 @@ def _code(repo_root: Path) -> str:
     return code_text(state_dir(repo_root))
 
 
-def test_edge_dns_serves_wallpapers_and_not_cache(repo_root: Path) -> None:
+def test_edge_dns_serves_expected_public_names(repo_root: Path) -> None:
     code = _code(repo_root)
     match = re.search(r"edge_hosts\s*=\s*\[([^\]]*)\]", code)
     assert match is not None
     hosts = re.findall(r'"([^"]+)"', match.group(1))
     assert "wallpapers" in hosts
-    assert "cache" not in hosts
+    assert "cache" in hosts
+    assert "calibre" in hosts
+    assert "opds" not in hosts
     assert sorted(hosts) == sorted(
         [
             "@",
             "bootstrap",
+            "cache",
+            "calibre",
             "photos",
-            "opds",
             "recovery",
             "mta-sts",
             "resume",
@@ -33,7 +36,6 @@ def test_edge_dns_serves_wallpapers_and_not_cache(repo_root: Path) -> None:
             "wallpapers",
         ]
     )
-    assert "cache.sammohr.dev" not in code
 
 
 def test_cloudflare_rate_limit_ruleset_is_retired(repo_root: Path) -> None:
@@ -48,5 +50,6 @@ def test_edge_only_hosts_stay_a_subset_of_served_names(repo_root: Path) -> None:
     code = _code(repo_root)
     edge_only = re.search(r"edge_only_hosts\s*=\s*\[([^\]]*)\]", code)
     assert edge_only is not None
-    assert "wallpapers" not in edge_only.group(1)
     assert '"@"' in edge_only.group(1)
+    for proxied in ("cache", "calibre", "photos", "wallpapers"):
+        assert f'"{proxied}"' not in edge_only.group(1)
