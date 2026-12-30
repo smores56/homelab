@@ -158,7 +158,7 @@ def test_warpgate_target_access_and_alias_are_explicit(repo_root: Path) -> None:
         r'dst\s*=\s*\["smorespro:22"\]\s*\}',
         code,
     )
-    assert re.search(r'hosts\s*=\s*\{\s*smorespro\s*=\s*"100\.66\.148\.78"\s*\}', code)
+    assert re.search(r'hosts\s*=\s*\{\s*smorespro\s*=\s*"100\.104\.206\.4"\s*\}', code)
     assert re.search(
         r'\{\s*src\s*=\s*\["group:owner"\]\s*dst\s*=\s*\["svc:access"\]\s*'
         r'ip\s*=\s*\["443"\]\s*\}',

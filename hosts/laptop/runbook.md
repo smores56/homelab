@@ -723,7 +723,7 @@ zone after every update and on suspicion. This is an accepted residual, not a
 tested network boundary.
 
 The tailnet policy in `tofu/state/tailscale.tf` names the laptop through a
-`hosts` alias `smorespro = "100.66.148.78"` and grants exactly
+`hosts` alias `smorespro = "100.104.206.4"` and grants exactly
 `src = ["tag:smortress"]`, `dst = ["smorespro:22"]`; the laptop stays in
 `group:owner` and is not tagged, owner grants are unchanged, and `tag:vps`,
 `tag:probe` and `tag:untrusted` cannot reach the alias port 22. Apply the
