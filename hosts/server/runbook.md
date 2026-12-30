@@ -2435,7 +2435,7 @@ laptop's port 22 is refused (`nc -vz <laptop-lan-ip> 22` from another LAN host
 fails, as does a public probe); if firewalld is stopped or its public zone is
 changed, stop `sshd` or restore the zone immediately and record the exposure.
 
-The tailnet policy adds a `hosts` alias `smorespro = "100.66.148.78"` (the
+The tailnet policy adds a `hosts` alias `smorespro = "100.104.206.4"` (the
 laptop's current tailnet IPv4) and exactly one grant `src = ["tag:smortress"]`,
 `dst = ["smorespro:22"]` in `tofu/state/tailscale.tf`. The laptop stays
 in `group:owner` and gains no Tailscale tag, so existing owner grants are
@@ -2662,7 +2662,7 @@ safeguards to make a proof pass.
   key. This is not a tested network boundary. Response: stop `sshd` or restore
   the zone immediately, check `firewall-cmd` and unit health, and record the
   exposure.
-- **Hosts-alias old-IP reuse (accepted).** `smorespro = "100.66.148.78"` is a
+- **Hosts-alias old-IP reuse (accepted).** `smorespro = "100.104.206.4"` is a
   static tailnet `hosts` alias; if the laptop is reinstalled or changes address
   without updating the alias and policy tests, an old address keeps the
   `tag:smortress` port-22 grant and could be reused by another device (still

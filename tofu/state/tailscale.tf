@@ -200,7 +200,7 @@ locals {
     # grant to the laptop names it through this hosts alias; update the alias
     # when a laptop reinstall or tailnet address change moves it.
     hosts = {
-      smorespro = "100.66.148.78"
+      smorespro = "100.104.206.4"
     }
 
     # The advertisement is the host's own, so it approves itself: without an
