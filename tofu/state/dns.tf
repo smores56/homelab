@@ -46,8 +46,8 @@ resource "cloudflare_dns_record" "edge" {
 # same issuer, and this policy already admits it.
 #
 # These two records authorize the unproxied names the edge's Caddy orders for
-# (`bootstrap`/`mta-sts`/`photos`/`opds`/`recovery`/`resume`/`keyboards`/`www`/
-# `wallpapers`, and the apex): grey-cloud records the origin directly, so Let's
+# (`bootstrap`/`cache`/`calibre`/`mta-sts`/`photos`/`recovery`/`resume`/
+# `keyboards`/`www`/`wallpapers`, and the apex): grey-cloud records the origin directly, so Let's
 # Encrypt reads this set. A wildcard order is not
 # authorized by `issue`, hence the second tag. The two agent names the host's own
 # Caddy answered are gone with it, so this policy no longer has a tailnet-side

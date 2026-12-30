@@ -25,7 +25,8 @@ def test_tailnet_policy_is_an_acl_resource_with_policy_tests(repo_root: Path) ->
 def test_tailnet_services_are_the_kept_set_plus_warpgate_access(repo_root: Path) -> None:
     code = _code(repo_root)
     assert _services(code) == {
-        "svc:opds",
+        "svc:cache",
+        "svc:calibre",
         "svc:immich",
         "svc:navidrome",
         "svc:assistant",
@@ -35,7 +36,7 @@ def test_tailnet_services_are_the_kept_set_plus_warpgate_access(repo_root: Path)
         "svc:root-access",
         "svc:access",
     }
-    for retired in ("svc:sync", "svc:terminal", "svc:cache", "svc:agent-tools"):
+    for retired in ("svc:opds", "svc:sync", "svc:terminal", "svc:agent-tools"):
         assert retired not in code
 
 
@@ -79,7 +80,8 @@ def test_owner_ssh_and_grants_cover_only_kept_services_and_syncthing(
         "tag:smortress:22000",
         "tag:vps:22",
         "tag:pi:22",
-        "svc:opds:443",
+        "svc:cache:443",
+        "svc:calibre:443",
         "svc:immich:443",
         "svc:navidrome:443",
         "svc:assistant:443",
@@ -91,16 +93,18 @@ def test_owner_ssh_and_grants_cover_only_kept_services_and_syncthing(
     ):
         assert f'"{destination}"' in accepted, destination
     assert "smorespro:22" not in accepted
+    assert "svc:opds:443" not in accepted
     assert "svc:sync:443" not in accepted
     assert "svc:terminal:443" not in accepted
-    assert "svc:cache:443" not in accepted
     assert "svc:agent-tools:443" not in accepted
 
 
-def test_edge_accepts_only_the_three_proxied_services(repo_root: Path) -> None:
+def test_edge_accepts_only_the_four_proxied_services(repo_root: Path) -> None:
     code = _code(repo_root)
     edge_accepts = re.findall(r'src\s*=\s*"tag:vps"\s*accept\s*=\s*(\[[^\]]*\])', code)
-    assert edge_accepts == ['["svc:opds:443", "svc:immich:443", "svc:wallpapers:443"]']
+    assert edge_accepts == [
+        '["svc:cache:443", "svc:calibre:443", "svc:immich:443", "svc:wallpapers:443"]'
+    ]
     edge_denies = re.findall(r'src\s*=\s*"tag:vps"\s*deny\s*=\s*(\[[^\]]*\])', code)
     assert edge_denies
     for denied in edge_denies:
@@ -109,15 +113,23 @@ def test_edge_accepts_only_the_three_proxied_services(repo_root: Path) -> None:
         assert "svc:access:443" in denied
         assert "svc:access:2222" in denied
         assert "svc:root-access:443" in denied
-        assert "svc:wallpapers:443" not in denied
+        for allowed in (
+            "svc:cache:443",
+            "svc:calibre:443",
+            "svc:immich:443",
+            "svc:wallpapers:443",
+        ):
+            assert allowed not in denied
         assert "svc:root-access:443" not in edge_accepts[0]
+        assert "svc:opds:443" not in edge_accepts[0]
     assert len(re.findall(r'src\s*=\s*"tag:vps"', code)) == 2
 
 
 def test_auto_approvers_cover_kept_services_and_warpgate_access_only(repo_root: Path) -> None:
     code = _code(repo_root)
     for service in (
-        "svc:opds",
+        "svc:cache",
+        "svc:calibre",
         "svc:immich",
         "svc:navidrome",
         "svc:assistant",
@@ -128,7 +140,7 @@ def test_auto_approvers_cover_kept_services_and_warpgate_access_only(repo_root: 
         "svc:access",
     ):
         assert re.search(rf'"{re.escape(service)}"\s*=\s*\["tag:smortress"\]', code), service
-    for retired in ("svc:sync", "svc:terminal", "svc:cache", "svc:agent-tools"):
+    for retired in ("svc:opds", "svc:sync", "svc:terminal", "svc:agent-tools"):
         assert f'"{retired}"' not in code
 
 
@@ -201,7 +213,8 @@ def test_untrusted_has_no_accept_and_denies_every_admitted_destination(repo_root
         "tag:vps:22",
         "tag:pi:22",
         "smorespro:22",
-        "svc:opds:443",
+        "svc:cache:443",
+        "svc:calibre:443",
         "svc:immich:443",
         "svc:navidrome:443",
         "svc:assistant:443",
@@ -220,7 +233,8 @@ def test_acl_depends_on_every_declared_service(repo_root: Path) -> None:
     depends = re.search(r"depends_on\s*=\s*\[(.*?)\]", code, re.DOTALL)
     assert depends is not None
     for resource in (
-        "tailscale_service.opds",
+        "tailscale_service.cache",
+        "tailscale_service.calibre",
         "tailscale_service.immich",
         "tailscale_service.navidrome",
         "tailscale_service.assistant",
@@ -232,9 +246,9 @@ def test_acl_depends_on_every_declared_service(repo_root: Path) -> None:
     ):
         assert resource in depends.group(1), resource
     for dropped in (
+        "tailscale_service.opds",
         "tailscale_service.sync",
         "tailscale_service.terminal",
-        "tailscale_service.cache",
         "tailscale_service.agent_tools",
     ):
         assert dropped not in depends.group(1), dropped
