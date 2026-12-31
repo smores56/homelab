@@ -202,6 +202,38 @@ def test_lan_reservation_names_the_tang_address(repo_root: Path) -> None:
     assert re.search(r'address\s*=\s*"10\.0\.0\.193"', code)
 
 
+def test_ci_cache_writers_reach_only_smortress_ssh(repo_root: Path) -> None:
+    code = _code(repo_root)
+    assert re.search(r'"tag:ci"\s*=\s*\["group:owner"\]', code)
+    assert re.search(
+        r'\{\s*action\s*=\s*"accept"\s*src\s*=\s*\["tag:ci"\]\s*'
+        r'dst\s*=\s*\["tag:smortress:22"\]\s*\}',
+        code,
+    )
+    accepts = re.findall(r'src\s*=\s*"tag:ci"\s*accept\s*=\s*(\[[^\]]*\])', code)
+    assert accepts == ['["tag:smortress:22"]']
+    denies = re.findall(r'src\s*=\s*"tag:ci"\s*deny\s*=\s*(\[[^\]]*\])', code)
+    assert denies
+    for destination in (
+        "tag:smortress:22000",
+        "tag:vps:22",
+        "tag:pi:22",
+        "smorespro:22",
+        "svc:cache:443",
+        "svc:calibre:443",
+        "svc:immich:443",
+        "svc:navidrome:443",
+        "svc:assistant:443",
+        "svc:agent:443",
+        "svc:dashboard:443",
+        "svc:wallpapers:443",
+        "svc:root-access:443",
+        "svc:access:443",
+        "svc:access:2222",
+    ):
+        assert destination in denies[0], destination
+
+
 def test_untrusted_has_no_accept_and_denies_every_admitted_destination(repo_root: Path) -> None:
     code = _code(repo_root)
     assert not re.search(r'src\s*=\s*"tag:untrusted"\s*accept\s*=', code)

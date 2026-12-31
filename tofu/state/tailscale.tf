@@ -65,6 +65,13 @@ locals {
         dst    = ["tag:smortress:22000"]
       },
       {
+        # Ephemeral GitHub Actions cache writers (tag:ci) may reach only
+        # smortress sshd for nix.sshServe (nix-ssh).
+        action = "accept"
+        src    = ["tag:ci"]
+        dst    = ["tag:smortress:22"]
+      },
+      {
         # Warpgate's edge root target. The smortress tag is shared with the
         # coding sandbox, so this also makes edge TCP 22 reachable from the
         # sandbox; the edge accepts only Warpgate's single client-ed25519 key
@@ -248,6 +255,9 @@ locals {
       # reaches the Warpgate broker/edge/laptop ports, where only Warpgate's
       # key authenticates.
       "tag:smortress" = ["group:owner"]
+      # Ephemeral GitHub Actions nodes (Tailscale OIDC workload identity);
+      # the ACL lets tag:ci reach only tag:smortress:22.
+      "tag:ci" = ["group:owner"]
     }
 
     # The Tailscale API evaluates these every time the policy is saved, so a rule
@@ -287,6 +297,14 @@ locals {
       {
         src  = "tag:smortress"
         deny = ["tag:smortress:22", "tag:smortress:22000", "tag:pi:22", "svc:cache:443", "svc:calibre:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443"]
+      },
+      {
+        src    = "tag:ci"
+        accept = ["tag:smortress:22"]
+      },
+      {
+        src  = "tag:ci"
+        deny = ["tag:smortress:22000", "tag:vps:22", "tag:pi:22", "smorespro:22", "svc:cache:443", "svc:calibre:443", "svc:immich:443", "svc:navidrome:443", "svc:assistant:443", "svc:agent:443", "svc:dashboard:443", "svc:wallpapers:443", "svc:root-access:443", "svc:access:443", "svc:access:2222"]
       },
     ]
   }

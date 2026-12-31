@@ -12,7 +12,8 @@ tailnet-only: no DNS record, tunnel ingress, Access application or service
 token names it.
 
 `tofu/state/tailscale.tf` defines the tailnet policy admitting the owner's devices
-to `smortress:22`, Serve HTTPS ports, Syncthing and nothing else.
+to `smortress:22`, Serve HTTPS ports, Syncthing, the edge Service grants, and
+ephemeral `tag:ci` GitHub Actions cache writers to `smortress:22` only.
 `tailscale_acl` replaces the whole policy file, so a change is the entire
 access model; the `tests` block is an assertion the Tailscale API enforces.
 The resource is gated on `tailnet` in `tofu/state/terraform.tfvars` and
